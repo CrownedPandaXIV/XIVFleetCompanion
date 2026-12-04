@@ -3,6 +3,21 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.4 - 2026-11-28
+
+### New
+- **Subs: how many subs follow Fight Club's builds,** above the table: "Fight Club builds: 212 of 320 subs" (the subs with
+  Fight Club builds ticked, of all your built subs), in the app and the plugin alike.
+- **Levelling Plan: "A new Free Company" in Sectors explored by,** above your Free Companies: plans a sub for a Free
+  Company that has explored nothing yet (only A and B discovered), opening more on the way. For one sub (every sub in a
+  Free Company plans from that Free Company's own sectors).
+
+### Fixed
+- **Levelling Plan: the part swap lines were cut off after "At rank N:"** (since 2.6.1): the part, what it gives and
+  how much sooner show again, across the table.
+- **Tables on pages that scroll (Levelling Plan stages, Supplies, Free Companies) ended early when a row wrapped onto
+  more lines,** so the text under them was drawn over their last rows. They now end where their rows do.
+
 ## 2.7.3 - 2026-11-26
 
 ### Changed
