@@ -338,11 +338,17 @@ public sealed class FleetTable<T>
         // clipper measures the first row and spaces the rest by it, so a shorter band on top hid the last rows of a long
         // list. ImGui 1.88's minimum row height includes the cell padding above and below (pushed above for this table).
         var rowHeight = ImGui.GetFrameHeight() + 2 * ImGui.GetStyle().CellPadding.Y;
+        // A table that scrolls itself only draws the rows in view (the clipper, which spaces the rest by the first row's
+        // height). One as tall as its rows (fitRows) draws them all: a row taller than one line (a wrapped note) would
+        // otherwise end the table early, under what follows it.
         var clipper = ImGui.ImGuiListClipper();
-        clipper.Begin(lines.Count, -1f);
-        while (clipper.Step())
+        clipper.Begin(fitRows ? 0 : lines.Count, -1f);
+        var all = fitRows;
+        while (all || clipper.Step())
         {
-            for (var i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
+            var (from, to) = all ? (0, lines.Count) : (clipper.DisplayStart, clipper.DisplayEnd);
+            all = false;
+            for (var i = from; i < to; i++)
             {
                 var line = lines[i];
                 Ui.NextRow(rowHeight);
