@@ -144,14 +144,16 @@ public partial class MainWindow
     // account label (in name order, no label last), each account's Free Companies as the Character Roster orders their
     // characters, with their world and whether the workshop's sectors have been read; a search across name, world and
     // account. As the app's FcPicker. Returns the Free Company chosen this frame, else null.
-    private string? FcPicker(string id, List<FcSectors> fcs, string? value)
+    // extra: an optional first choice above the Free Companies (the Levelling Plan's new Free Company), as the app's.
+    private string? FcPicker(string id, List<FcSectors> fcs, string? value, (string FcId, string Name, string Note)? extra = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var chosen = value == null ? null : fcs.FirstOrDefault(f => f.FcId == value);
-        var label = fcs.Count == 0 ? "No Free Company yet" : chosen == null ? "Choose a Free Company…"
+        var label = extra is { } ex && value == ex.FcId ? ex.Name
+            : fcs.Count == 0 ? "No Free Company yet" : chosen == null ? "Choose a Free Company…"
             : $"{chosen.Name}{(chosen.World.Length > 0 ? $" ({chosen.World})" : "")}{(chosen.ReadAt == null ? " · not read yet" : "")}";
         ImGui.SetNextItemWidth(Math.Max(220 * scale, ImGui.CalcTextSize(label).X + ImGui.GetFrameHeight() + 16 * scale));
-        if (fcs.Count == 0)
+        if (fcs.Count == 0 && extra == null)
         {
             using (ImRaii.Disabled())
             using (ImRaii.Combo($"##{id}FcPicker", label)) { }
@@ -169,6 +171,24 @@ public partial class MainWindow
         string? picked = null;
         using var list = ImRaii.Child("##fcPickerList", new Vector2(420 * scale, 320 * scale), false);
         if (!list) return null;
+        if (extra is { } first && !searching)
+        {
+            using (var table = ImRaii.Table($"##fcPickExtra{id}", 2, ImGuiTableFlags.SizingStretchProp))
+            {
+                if (table)
+                {
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    if (ImGui.Selectable($"{first.Name}##fcPickExtra", value == first.FcId, ImGuiSelectableFlags.SpanAllColumns))
+                    {
+                        picked = first.FcId;
+                        ImGui.CloseCurrentPopup();
+                    }
+                    ImGui.TableNextColumn();
+                    Colored(Dim, first.Note);
+                }
+            }
+        }
         if (shown.Count == 0) { Colored(Dim, $"No Free Company matches “{fcPickerSearch}”."); return null; }
         foreach (var (account, inIt) in FcPickerGroups(shown))
         {

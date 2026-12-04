@@ -62,6 +62,17 @@ public partial class MainWindow
     // A sub's own target while it's still above its rank (it may have ranked past it since), else the default.
     private int LvTargetOf(SubRow s, int top) => lvTargets.TryGetValue((s.Cid, s.SubName), out var t) && t > s.Rank ? t : LvDefaultTarget(s, top);
 
+    // The Levelling Plan's first Free Company choice: a new one, with only the sectors no other sector opens (A and B)
+    // discovered, none explored (as the app's ipc/calculator.js freshRead).
+    private const string LvNewFc = "new";
+    private FcSectors? LvFcRead(List<FcSectors> fcs)
+    {
+        if (lvFc == null) return null;
+        if (lvFc != LvNewFc) return fcs.FirstOrDefault(f => f.FcId == lvFc);
+        var start = SubCalculatorData.Current().Sectors.Where(s => (s.UnlockedFrom ?? 0) == 0).ToDictionary(s => s.Id, _ => (true, false));
+        return new FcSectors(LvNewFc, "A new Free Company", 0, start);
+    }
+
     private string? LvFcOf(long cid) => reader.Parts.Data?.Inputs?.Characters?.FirstOrDefault(c => c.Cid == cid)?.FcId;
 
     private void DrawLevelling()
@@ -84,8 +95,9 @@ public partial class MainWindow
         void FcLine()
         {
             FieldLabel("Sectors explored by");
-            if (FcPicker("lv", fcs, lvFc) is { } picked) lvFc = picked;
-            var f0 = lvFc == null ? null : fcs.FirstOrDefault(f => f.FcId == lvFc);
+            // A new Free Company (only A and B discovered) is a choice for one sub; every sub has to be in a real one.
+            if (FcPicker("lv", fcs, lvEveryFc && lvFc == LvNewFc ? null : lvFc, lvEveryFc ? null : (LvNewFc, "A new Free Company", "nothing explored yet: only A and B discovered")) is { } picked) lvFc = picked;
+            var f0 = LvFcRead(fcs);
             ImGui.SameLine(0, 12 * scale);
             ImGui.Checkbox("Use every sector##lvEvery", ref lvEverySector);
             Hover("Plan as if every sector were discovered: how long it takes once the Free Company has found them.");
@@ -99,6 +111,7 @@ public partial class MainWindow
                 Hover("Pepper's guide: about 20-30% for each sector a voyage goes through. The plan counts on the expected number of voyages; the game may open one sooner or later.");
             }
             Colored(Dim, lvEverySector ? "Every sector, as if all were discovered."
+                : lvFc == LvNewFc ? "From a new Free Company's sectors (only A and B discovered), opening more on the way: each voyage through a sector has a chance to open each one it leads to, and the plan counts on the expected number of voyages."
                 : f0?.ReadAt is double at ? $"From the sectors {f0.Name} has discovered (read at the workshop {RfWhen(at)}), opening more on the way: each voyage through a sector has a chance to open each one it leads to, and the plan counts on the expected number of voyages."
                 : "Not read yet: every sector is allowed.");
         }
@@ -131,7 +144,7 @@ public partial class MainWindow
                 asked.Add(new LvSub((s.Cid, s.SubName), s.Rank, s.CurrentExp, LvTargetOf(s, g.MaxRank), letters, s.Cid));
             }
         }
-        var fcRead = lvFc == null ? null : fcs.FirstOrDefault(f => f.FcId == lvFc);
+        var fcRead = LvFcRead(fcs);
         var kitCost = reader.Credits.Data?.RepairKitCost ?? 0;
         var key = $"{lvEveryFc}|{string.Join(";", asked.Select(a => $"{a.Key}|{a.Rank}|{a.Exp}|{a.Target}|{string.Join(",", a.Parts)}"))}|{lvMaxHours}|{lvSuggest}|{lvStandardOnly}|{lvFc}|{lvEverySector}|{lvUnlockPct}|{fcRead?.ReadAt}|{kitCost}";
         if (lvWork is { IsCompleted: true } done)

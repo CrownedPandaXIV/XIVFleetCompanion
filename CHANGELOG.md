@@ -8,6 +8,9 @@ All notable changes to the plugin are recorded here. Versions follow
 ### New
 - **Subs: how many subs follow Fight Club's builds,** above the table: "Fight Club builds: 212 of 320 subs" (the subs with
   Fight Club builds ticked, of all your built subs), in the app and the plugin alike.
+- **Levelling Plan: "A new Free Company" in Sectors explored by,** above your Free Companies: plans a sub for a Free
+  Company that has explored nothing yet (only A and B discovered), opening more on the way. For one sub (every sub in a
+  Free Company plans from that Free Company's own sectors).
 
 ### Fixed
 - **Levelling Plan: the part swap lines were cut off after "At rank N:"** (since 2.6.1): the part, what it gives and
