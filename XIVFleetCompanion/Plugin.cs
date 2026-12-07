@@ -84,6 +84,8 @@ public sealed class Plugin : IDalamudPlugin
     private string lastElsewhereNames = "";
 
     private DateTime historyThinnedAt = DateTime.MinValue;
+    // Whether FcPointsCleanup has run (or found it had run) on the database this session.
+    private bool fcPointsCleaned;
 
     // How many characters the last sync left to another setup, because they last logged in there.
     public int SyncedElsewhere { get; private set; } = 0;
@@ -906,7 +908,10 @@ public sealed class Plugin : IDalamudPlugin
 
             if (fcTrackerHousing.TryGetValue(cid, out var housing))
             {
-                if (housing.FcId != 0)
+                // FC Tracker gives 0 points for an FC it hasn't read the points of yet (just after AutoRetainer logs a
+                // character in): no history is recorded from it, so the FC keeps its last points instead of dipping to 0
+                // for an hour (the stored details keep them too, FleetWriter.WriteHousingAsync).
+                if (housing.FcId != 0 && housing.FcPoints != 0)
                 {
                     // FC points belong to the FC (labelled with the leader's name) and, when
                     // this character IS the leader, also to this character (labelled with the
@@ -997,9 +1002,23 @@ public sealed class Plugin : IDalamudPlugin
             Log.Warning($"Fleet Companion: failed to write metric history — {metricResult}");
 
         // Trends' old hourly repeats, a week of history at a time, at most once an hour (HistoryThinning). Never stops a sync.
+        // With it, once per database: FC points recorded as 0 by mistake before 2.7.5 (FcPointsCleanup).
         if (DateTime.UtcNow - historyThinnedAt >= TimeSpan.FromHours(1))
         {
             historyThinnedAt = DateTime.UtcNow;
+            if (!fcPointsCleaned)
+            {
+                try
+                {
+                    var zeros = await FcPointsCleanup.RunOnceAsync(conn, Db.Now());
+                    fcPointsCleaned = true;
+                    if (zeros > 0) Log.Information($"Fleet Companion: took {zeros} FC points recorded as 0 by mistake out of Trends.");
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning($"Fleet Companion: taking the false FC points zeros out of Trends didn't finish ({ex.Message}); tried again later.");
+                }
+            }
             try
             {
                 var removed = await HistoryThinning.StepAsync(conn, Db.Now());

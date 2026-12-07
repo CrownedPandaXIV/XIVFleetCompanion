@@ -3,6 +3,15 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.5 - 2026-12-07
+
+### Fixed
+- **FC points dropped to 0 for an hour at a time** (Trends dipped by a Free Company's whole points, then came back): just
+  after AutoRetainer logs a character in, FC Tracker can give 0 for a Free Company whose points it hasn't read yet, and
+  that 0 was recorded. It's now skipped: the Free Company keeps its last points, in Trends and on the Free Companies
+  list. The dips already in your Trends history are taken out once (an FC points 0 with real points before and after
+  it), by the plugin or the app 1.13.7, whichever runs first.
+
 ## 2.7.4 - 2026-11-28
 
 ### New

@@ -635,7 +635,10 @@ namespace XIVFleetCompanion
                 ON CONFLICT (cid) DO UPDATE SET
                     fc_id = EXCLUDED.fc_id,
                     fc_name = EXCLUDED.fc_name,
-                    fc_points = EXCLUDED.fc_points,
+                    -- FC Tracker gives 0 for an FC it hasn't read the points of yet (just after a character logs in):
+                    -- the same FC's last points are kept. A 0 for a new or other FC is stored as given.
+                    fc_points = CASE WHEN EXCLUDED.fc_points = 0 AND companion_character_housing.fc_id = EXCLUDED.fc_id
+                                     THEN companion_character_housing.fc_points ELSE EXCLUDED.fc_points END,
                     fc_rank = EXCLUDED.fc_rank,
                     total_members = EXCLUDED.total_members,
                     has_house = EXCLUDED.has_house,
