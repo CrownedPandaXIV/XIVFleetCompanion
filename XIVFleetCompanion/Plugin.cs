@@ -906,7 +906,10 @@ public sealed class Plugin : IDalamudPlugin
 
             if (fcTrackerHousing.TryGetValue(cid, out var housing))
             {
-                if (housing.FcId != 0)
+                // FC Tracker gives 0 points for an FC it hasn't read the points of yet (just after AutoRetainer logs a
+                // character in): no history is recorded from it, so the FC keeps its last points instead of dipping to 0
+                // for an hour (the stored details keep them too, FleetWriter.WriteHousingAsync).
+                if (housing.FcId != 0 && housing.FcPoints != 0)
                 {
                     // FC points belong to the FC (labelled with the leader's name) and, when
                     // this character IS the leader, also to this character (labelled with the

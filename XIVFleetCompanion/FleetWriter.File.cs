@@ -214,7 +214,10 @@ namespace XIVFleetCompanion
                  @has_house, @house_city, @house_ward, @house_plot, @house_last_visited,
                  @fc_master, @fc_home_world_id, @fc_founding_date, @fc_eligibility_override, @now)
             ON CONFLICT (cid) DO UPDATE SET
-                fc_id = excluded.fc_id, fc_name = excluded.fc_name, fc_points = excluded.fc_points, fc_rank = excluded.fc_rank,
+                fc_id = excluded.fc_id, fc_name = excluded.fc_name,
+                fc_points = CASE WHEN excluded.fc_points = 0 AND companion_character_housing.fc_id = excluded.fc_id
+                                 THEN companion_character_housing.fc_points ELSE excluded.fc_points END,
+                fc_rank = excluded.fc_rank,
                 total_members = excluded.total_members, has_house = excluded.has_house, house_city = excluded.house_city,
                 house_ward = excluded.house_ward, house_plot = excluded.house_plot, house_last_visited = excluded.house_last_visited,
                 fc_master = excluded.fc_master, fc_home_world_id = excluded.fc_home_world_id, fc_founding_date = excluded.fc_founding_date,

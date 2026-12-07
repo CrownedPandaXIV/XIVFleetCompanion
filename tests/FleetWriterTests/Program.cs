@@ -3277,6 +3277,13 @@ internal static partial class Program
         await FleetWriter.WriteHousingAsync(conn, owner, housing);
         var house = await Rows(conn, "SELECT fc_id, fc_name, fc_points, fc_rank, has_house, house_ward, fc_master, fc_home_world_id FROM companion_character_housing");
         Check(Show(house) == "9000001,Panda Co,130000,8,False,null,Aki,54", "housing is inserted then updated, rank stored as text: " + Show(house));
+        // FC Tracker's 0 for an FC whose points it hasn't read yet keeps the FC's last points; real points still replace them.
+        housing.FcPoints = 0;
+        await FleetWriter.WriteHousingAsync(conn, owner, housing);
+        var kept = await Rows(conn, "SELECT fc_points FROM companion_character_housing WHERE cid = " + owner);
+        housing.FcPoints = 130000;
+        await FleetWriter.WriteHousingAsync(conn, owner, housing);
+        Check(Show(kept) == "130000", "0 FC points for the same FC (not read yet) keeps its last points: " + Show(kept));
 
         // A character that left its Free Company loses its row; another character's row stays.
         await FleetWriter.WriteHousingAsync(conn, 18014498578000002, housing);
