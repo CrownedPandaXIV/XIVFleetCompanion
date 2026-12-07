@@ -227,14 +227,15 @@ public partial class MainWindow : Window, IDisposable
         var venturesDone = reader.RetainerCounts.Data?.VenturesDone ?? 0;
         var housesAtRisk = alerts?.Count(a => a.Kind == "house") ?? 0;
         var setupsToCheck = alerts?.Count(a => a.Kind == "autoretainer") ?? 0;
-        var readyList = SubsReadyNow();
-        var readyForParts = readyList.Count;
-        attention += readyForParts;
-
         // What do you run? (Settings): pages for what isn't run are left out, as in the app.
         var uses = reader.Settings.Data;
         var subsOn = uses?.UsesSubs ?? true;
         var retainersOn = uses?.UsesRetainers ?? true;
+        // As the Summary: the subs only when they are run, and characters no longer synced left out of the ready list.
+        if (!subsOn) attention -= back;
+        var readyList = subsOn ? SubsReadyNow().Where(r => RosterOf(r.Sub.Cid)?.BehindMinutes == null).ToList() : new();
+        var readyForParts = readyList.Count;
+        attention += readyForParts;
         if (!PageUsed(shown, subsOn, retainersOn)) shown = Tab.Summary;
 
         foreach (var group in Groups)
@@ -636,6 +637,7 @@ public partial class MainWindow : Window, IDisposable
         // When each part was read, on one line (each on hover), and anything that couldn't be read.
         ImGui.SameLine();
         SummaryReadLine();
+        SharedSyncWarning();
 
         // Only what the player runs (Settings → What do you run?), as the app's Summary.
         var subsOn = reader.Settings.Data?.UsesSubs ?? true;
@@ -646,7 +648,8 @@ public partial class MainWindow : Window, IDisposable
         var back = subsOn ? FleetReader.SubsBack(reader.Subs.Data, now) : 0;
         var alerts = reader.Alerts.Data;
         if (back > 0) Colored(Green, $"{back} sub{(back == 1 ? " is" : "s are")} back and waiting to be collected (Subs page)");
-        var ready = subsOn ? SubsReadyNow() : new();
+        // Characters no longer synced keep their old subs; they are left out here, as in the alerts (as the app's).
+        var ready = subsOn ? SubsReadyNow().Where(r => RosterOf(r.Sub.Cid)?.BehindMinutes == null).ToList() : new();
         if (ready.Count > 0) Colored(Green, $"{PartsPlanner.ReadyText(ready)} (Parts page)");
         if (alerts != null)
         {
@@ -694,21 +697,21 @@ public partial class MainWindow : Window, IDisposable
             ImGui.SameLine();
             if (ImGui.Button("View Free Companies##summaryFcs")) Show(Tab.Fcs);
             SummaryHousesTable.DrawControls();
-            SummaryHousesTable.Draw(houses);
+            SummaryHousesTable.Draw(houses, fitRows: true);
         }
         var low = subsOn ? SummaryLowSupplies() : new();
         if (low.Count > 0)
         {
             Heading("Low Repair Kits / Ceruleum");
             SummaryLowTable.DrawControls();
-            SummaryLowTable.Draw(low);
+            SummaryLowTable.Draw(low, fitRows: true);
         }
         var idle = retainersOn ? SummaryIdleRetainers() : new();
         if (idle.Count > 0)
         {
             Heading("Retainers Without a Venture");
             SummaryIdleTable.DrawControls();
-            SummaryIdleTable.Draw(idle);
+            SummaryIdleTable.Draw(idle, fitRows: true);
         }
 
         // As the app's Summary: a small trend line for each fleet-wide value (Trends page).
@@ -724,38 +727,35 @@ public partial class MainWindow : Window, IDisposable
         else if (ready.Count == 0) Ui.Text("No sub has reached the rank of its next build, and no new sub to build.");
         else
         {
-            void PartsTable()
-            {
-                using var table = Ui.Table("##summaryParts", 4, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit);
-                if (table)
-                {
-                    foreach (var h in new[] { "Character", "Sub", "Rank", "New parts" }) Ui.SetupColumn(h);
-                    Ui.HeadersRow();
-                    foreach (var (sub, subParts) in ready)
-                    {
-                        Ui.NextRow();
-                        Ui.NextColumn();
-                        CharacterCell(sub.Character, sub.World);
-                        Ui.NextColumn();
-                        Ui.Text(sub.SubName);
-                        Ui.NextColumn();
-                        if (sub.IsNew) Colored(Dim, "new"); else RightNumber(sub.Rank);
-                        Ui.NextColumn();
-                        // The class, then the slot ("Shark Hull"), and where it comes from, softer.
-                        foreach (var x in subParts)
-                        {
-                            Ui.Text($"{x.Needed} {x.Slot}");
-                            ImGui.SameLine();
-                            var from = x.ToCraft ? "to craft" : $"spare in {x.SpareLocation}";
-                            Colored(x.ToCraft ? Amber : Dim, $"({from})");
-                        }
-                    }
-                }
-            }
-            TableExportUi.Button("summaryParts", "Subs Ready for New Parts", () => TableCapture.Run(PartsTable));
-            PartsTable();
+            SummaryReadyTable.DrawControls();
+            SummaryReadyTable.Draw(ready, fitRows: true);
         }
     }
+
+    private FleetTable<(PartNeed Sub, List<PartNeed> Parts)>? summaryReadyTable;
+
+    // As the app's: the character, the sub, its rank ("new" for one not built yet) and its new parts, one to a line.
+    private FleetTable<(PartNeed Sub, List<PartNeed> Parts)> SummaryReadyTable => summaryReadyTable ??= new FleetTable<(PartNeed Sub, List<PartNeed> Parts)>(
+        "summaryReadySubs", plugin.Configuration, new List<FleetColumn<(PartNeed Sub, List<PartNeed> Parts)>>
+    {
+        new("character", "Character", r => CharacterCell(r.Sub.Character, r.Sub.World), r => r.Sub.Character, Locked: true),
+        new("sub", "Sub", r => Ui.Text(r.Sub.SubName), r => r.Sub.SubName),
+        new("rank", "Rank", r =>
+        {
+            if (r.Sub.IsNew) { Colored(Dim, "new"); Hover("A sub not built yet: its first build"); }
+            else RightNumber(r.Sub.Rank);
+        }, r => r.Sub.IsNew ? 0 : r.Sub.Rank),
+        // The class, then the slot ("Shark Hull"), and where it comes from, softer.
+        new("parts", "New parts", r =>
+        {
+            foreach (var x in r.Parts)
+            {
+                Ui.Text($"{x.Needed} {x.Slot}");
+                ImGui.SameLine();
+                Colored(x.ToCraft ? Amber : Dim, $"({(x.ToCraft ? "to craft" : $"spare in {x.SpareLocation}")})");
+            }
+        }),
+    });
 
     // A box's buttons to the pages its figures come from, on as few lines as fit.
     private void BoxLinks(params (string Label, Tab Tab)[] links)
@@ -830,7 +830,7 @@ public partial class MainWindow : Window, IDisposable
             // The parts to craft (Parts page).
             if (reader.Parts.Data is { } partsData)
             {
-                var craft = partsData.Needs.Count(n => n.ToCraft);
+                var craft = partsData.Needs.Count(n => n.ToCraft && RosterOf(n.Cid)?.BehindMinutes == null);
                 if (craft > 0) Colored(Amber, $"{Number(craft)} part{(craft == 1 ? "" : "s")} to craft");
                 else Colored(Dim, "No parts to craft");
             }

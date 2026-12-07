@@ -16,6 +16,13 @@ All notable changes to the plugin are recorded here. Versions follow
   - **New tables,** each only when something is in it: **FC Houses Not Entered Recently** (with View Free Companies),
     **Low Repair Kits / Ceruleum** and **Retainers Without a Venture**.
   - With subs turned off, the subs lines are left out of Needs Attention and the warning settings show under it.
+  - **Subs Ready for New Parts** can be sorted by its columns and has Columns and Export, as the other tables; characters
+    no longer synced are left out of it and of "parts to craft", as in the app.
+  - **Characters synced by more than one game:** the app's warning now shows in the plugin too, on the Summary and PCs
+    pages: which characters, why, and the two ways to fix it (PostgreSQL; the fleet file keeps no label history).
+- **Sidebar counts match the Summary:** characters no longer synced are left out of Parts' "ready" and the Summary's
+  count, and with subs turned off the subs back and ready aren't counted. The app's sidebar now has the same counts and
+  hovers.
 
 ## 2.7.5 - 2026-12-07
 

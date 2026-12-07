@@ -337,6 +337,7 @@ public partial class MainWindow
         Colored(Dim, WithApp ? "Each game (PC and account label), as of its last sync." : "Each game on this PC that syncs (by account label), as of its last sync.");
         ReadLine(reader.Pcs, FleetReader.ListsEvery);
         EditLine();
+        SharedSyncWarning();
         var pcs = reader.Pcs.Data;
         if (pcs == null) return;
         if (pcs.Count == 0)
@@ -363,6 +364,38 @@ public partial class MainWindow
                     Ui.Wrapped(line.TrimEnd('\r'));
             }
         }
+    }
+
+    // Characters synced by more than one game (SharedSync), as the app's warning on its Summary and PCs pages: which,
+    // why, and the two ways to fix it.
+    private void SharedSyncWarning()
+    {
+        var shared = reader.SharedSync.Data;
+        if (shared == null || shared.Count == 0) return;
+        string Line(SharedSync.Character c)
+        {
+            var row = long.TryParse(c.Cid, out var cid) ? RosterOf(cid) : null;
+            var name = row != null && row.Character.Length > 0 ? row.Character : $"Character {c.Cid}";
+            var world = row != null && row.World.Length > 0 ? $" ({row.World})" : "";
+            return $"{name}{world}: {string.Join(" and ", c.Labels.Select(l => l.Length > 0 ? l : "(no label)"))}";
+        }
+        var one = shared.Count == 1;
+        ImGui.Spacing();
+        Colored(Amber, one ? $"{Line(shared[0])}." : $"{shared.Count} characters are synced by more than one game.");
+        Ui.Wrapped($"{(one ? "This character is synced by more than one game. " : "")}Each game overwrites the other's subs and account label for {(one ? "it" : "them")}, " +
+                   $"usually because one game's AutoRetainer still has an old copy of {(one ? "it" : "them")}. To fix it:");
+        Ui.Wrapped($"1. Log in as {(one ? "the character" : "each character")} once on the game that plays it. From then on, only the game a character last " +
+                   "logged in on syncs it, so the old copy is left alone.");
+        Ui.Wrapped($"2. If you'd rather not wait, tidy AutoRetainer on the game that doesn't play {(one ? "the character" : "a character")}: in AutoRetainer's " +
+                   "settings, open Advanced → Character Synchronization and click Prune deleted characters (AutoRetainer asks for the JustBackup plugin " +
+                   "first, so it can keep a backup).");
+        if (!one && ImGui.TreeNode("Which characters##sharedSync"))
+        {
+            foreach (var c in shared) Ui.Wrapped(Line(c));
+            ImGui.TreePop();
+        }
+        Colored(Dim, $"This goes away once {(one ? "its label has" : "their labels have")} stopped switching for {XIVFleetCompanion.SharedSync.WindowDays} days.");
+        ImGui.Spacing();
     }
 
     // ---- Free Companies ----

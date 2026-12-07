@@ -180,6 +180,8 @@ namespace XIVFleetCompanion
         public FleetRead<RetainersRead> Retainers { get; private set; } = new(null, null, null);
         public FleetRead<List<PcRow>> Pcs { get; private set; } = new(null, null, null);
         public FleetRead<RetainerCountsRow> RetainerCounts { get; private set; } = new(null, null, null);
+        /// <summary>Characters synced by more than one setup of the plugin (SharedSync), for the Summary and PCs warning.</summary>
+        public FleetRead<List<SharedSync.Character>> SharedSync { get; private set; } = new(null, null, null);
         public FleetRead<List<FcRow>> Fcs { get; private set; } = new(null, null, null);
         public FleetRead<List<SalvageRow>> Salvage { get; private set; } = new(null, null, null);
         public FleetRead<IncomeRead> Income { get; private set; } = new(null, null, null);
@@ -325,6 +327,7 @@ namespace XIVFleetCompanion
                 Retainers = Retainers with { Error = notSetUp };
                 Pcs = Pcs with { Error = notSetUp };
                 RetainerCounts = RetainerCounts with { Error = notSetUp };
+                SharedSync = SharedSync with { Error = notSetUp };
                 Fcs = Fcs with { Error = notSetUp };
                 Salvage = Salvage with { Error = notSetUp };
                 Income = Income with { Error = notSetUp };
@@ -363,6 +366,7 @@ namespace XIVFleetCompanion
                     {
                         Supplies = await Read(conn, ReadSupplies, Supplies);
                         Credits = await Read(conn, ReadCredits, Credits);
+                        SharedSync = await Read(conn, XIVFleetCompanion.SharedSync.Read, SharedSync);
                         Summary = await Read(conn, ReadSummary, Summary);
                         // The Summary's salvage total (quick), unless the Salvage page reads it now anyway.
                         if (!money) Salvage = await Read(conn, ReadSalvage, Salvage);

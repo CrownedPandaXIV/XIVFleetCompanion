@@ -3115,6 +3115,29 @@ internal static partial class Program
         Check(Show(changeLog) == "18014498578000002,fc_id,null,9000002 / 18014498578000002,name,Bex,Bex Renamed",
             "a rename and a new Free Company are logged; gil changes and new characters are not: " + Show(changeLog));
 
+        // Characters synced by more than one game (SharedSync, as the app's characters/shared-sync.js): a label that goes
+        // back to one it had. Cal is synced by "Alt", then "Main", then "Alt" again.
+        var noneShared = await SharedSync.Read(conn);
+        foreach (var label in new[] { "Main", "Alt" })
+            await FleetWriter.WriteCurrentCharactersAsync(conn, new[] { new FleetWriter.CharacterSnapshot { Cid = 18014498578000003, Name = "Cal", World = "Cuchulainn", AccountLabel = label } });
+        var shared = await SharedSync.Read(conn);
+        Check(noneShared.Count == 0 && shared.Count == 1 && shared[0].Cid == "18014498578000003" && string.Join(",", shared[0].Labels) == "Alt,Main" && shared[0].Switches == 2,
+            "a character whose account label goes back to one it had is found as synced by two games: " + string.Join(" | ", shared.Select(x => $"{x.Cid}:{string.Join(",", x.Labels)}:{x.Switches}")));
+        {
+            SharedSync.Change Ch(string cid, int day, string? from, string? to) => new(cid, new DateTime(2026, 11, day, 12, 0, 0, DateTimeKind.Utc), from, to);
+            var found = SharedSync.SharedCharacters(new[] { Ch("1", 3, "Account 2", "Account R"), Ch("1", 2, "Account R", "Account 2"), Ch("1", 4, "Account R", "Account 2") });
+            Check(found.Count == 1 && string.Join(",", found[0].Labels) == "Account R,Account 2" && found[0].Switches == 3 && found[0].Last.Day == 4,
+                "shared sync: a label that keeps going back is two setups overwriting each other (as the app's test)");
+            Check(SharedSync.SharedCharacters(new[] { Ch("2", 1, "Main", "Account 1") }).Count == 0
+                  && SharedSync.SharedCharacters(new[] { Ch("3", 1, "Main", "Account1"), Ch("3", 2, "Account1", "Account 1") }).Count == 0
+                  && SharedSync.SharedCharacters(Array.Empty<SharedSync.Change>()).Count == 0,
+                "shared sync: a label renamed once, or renamed again to a new name, is not");
+            var unlabelled = SharedSync.SharedCharacters(new[] { Ch("4", 1, null, "Account 1"), Ch("4", 2, "Account 1", ""), Ch("4", 3, "", "Account 1") });
+            Check(unlabelled.Count == 1 && string.Join("|", unlabelled[0].Labels) == "|Account 1", "shared sync: the unlabelled start counts too");
+            var order = SharedSync.SharedCharacters(new[] { Ch("5", 1, "A", "B"), Ch("5", 2, "B", "A"), Ch("6", 3, "A", "C"), Ch("6", 4, "C", "A"), Ch("7", 5, "A", "B") });
+            Check(string.Join(",", order.Select(x => x.Cid)) == "6,5", "shared sync: each character on its own, the most recent first");
+        }
+
         // Inventory: per source (bags, each retainer), gear sets kept as int arrays.
         const ulong owner = 18014498578000001;
         const ulong retA = 33777097243660301, retB = 33777097243660302;
