@@ -2251,6 +2251,42 @@ internal static partial class Program
         Check(thinKept.All(k => k == "4:0h=10,3h=20,24h=20,1320h=20,1321h=20:True"),
             "Trends' history: old repeats go a week at a time, every change and each day's first value stay, recent ones untouched, every figure the same, on both: " + string.Join(" / ", thinKept));
 
+        // ---- FC points recorded as 0 by mistake taken out once (FcPointsCleanup), the same cases as the app's ----
+        // A 0 (and its hourly repeat) with real points before and after it goes, for an FC and an FC leader; a 0 with
+        // nothing real after it, a 0 before any points, and gil's 0 stay; it runs once only.
+        var zeroBase = Math.Floor(Db.Now() / 3600) * 3600 - 10 * 3600;
+        var zeroRows = new (string Type, long Id, string Metric, int Hour, double Value)[]
+        {
+            ("fc", 99001, "fc_points", 1, 1812001), ("fc", 99001, "fc_points", 2, 0), ("fc", 99001, "fc_points", 3, 0), ("fc", 99001, "fc_points", 4, 1812001),
+            ("fc", 99002, "fc_points", 1, 50000), ("fc", 99002, "fc_points", 2, 0),
+            ("fc", 99003, "fc_points", 1, 0), ("fc", 99003, "fc_points", 2, 30),
+            ("character", 18014498578009998, "fc_points", 1, 200), ("character", 18014498578009998, "fc_points", 2, 0), ("character", 18014498578009998, "fc_points", 3, 210),
+            ("character", 18014498578009998, "gil", 1, 500), ("character", 18014498578009998, "gil", 2, 0), ("character", 18014498578009998, "gil", 3, 700),
+        };
+        var zeroResults = new List<string>();
+        foreach (var c in both)
+        {
+            var onFile = Db.IsFile(c);
+            await Db.Exec(c, "DELETE FROM fleet_economics_settings WHERE setting_key = @k", null, ("k", FcPointsCleanup.DoneKey));
+            await Db.Exec(c, "DELETE FROM companion_metric_history WHERE metric = 'fc_points' AND value = 0");
+            foreach (var (type, id, metric, hour, value) in zeroRows)
+                await Db.Exec(c, onFile ? "INSERT INTO companion_metric_history (recorded_at, subject_type, subject_id, metric, value) VALUES (@t, @type, @id, @m, @v)"
+                                      : "INSERT INTO companion_metric_history (recorded_at, subject_type, subject_id, metric, value) VALUES (to_timestamp(@t), @type, @id, @m, @v)",
+                    null, ("t", zeroBase + hour * 3600.0), ("type", type), ("id", (decimal)id), ("m", metric), ("v", value));
+            var first = await FcPointsCleanup.RunOnceAsync(c, Db.Now());
+            await using var cmd = Db.Cmd(@"SELECT subject_type, subject_id, metric, value FROM companion_metric_history
+                WHERE subject_id IN (99001, 99002, 99003, 18014498578009998) ORDER BY subject_type, subject_id, metric, recorded_at", c);
+            var zeroLeft = new List<string>();
+            await using (var r = await cmd.ExecuteReaderAsync())
+                while (await r.ReadAsync()) zeroLeft.Add($"{r[0]}:{Convert.ToString(r[1], System.Globalization.CultureInfo.InvariantCulture)![^4..]}:{r[2]}={Convert.ToDouble(r[3], System.Globalization.CultureInfo.InvariantCulture)}");
+            var second = await FcPointsCleanup.RunOnceAsync(c, Db.Now());
+            zeroResults.Add($"{first}|{string.Join(" ", zeroLeft)}|{(second == null ? "once" : "again")}");
+            await Db.Exec(c, "DELETE FROM companion_metric_history WHERE subject_id IN (99001, 99002, 99003, 18014498578009998)");
+        }
+        Check(zeroResults.All(z => z == "3|character:9998:fc_points=200 character:9998:fc_points=210 character:9998:gil=500 character:9998:gil=0 character:9998:gil=700 " +
+                                         "fc:9001:fc_points=1812001 fc:9001:fc_points=1812001 fc:9002:fc_points=50000 fc:9002:fc_points=0 fc:9003:fc_points=0 fc:9003:fc_points=30|once"),
+            "FC points recorded as 0 by mistake go once (a 0 with nothing after, one before any points, and gil stay), on both: " + string.Join(" / ", zeroResults));
+
         // ---- The Next rank dates, saved once an hour (ForecastWriter) ----
         var forecastNow = (DateTime.UtcNow - DateTime.UnixEpoch).TotalMilliseconds;
         var due = new List<ForecastWriter.Forecast>
