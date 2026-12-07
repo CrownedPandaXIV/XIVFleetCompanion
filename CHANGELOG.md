@@ -3,6 +3,20 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.6 - 2026-12-07
+
+### Changed
+- **Summary laid out as the app's,** so the two match section for section:
+  - Headings in Title Case ("Needs Attention", "Subs Ready for New Parts").
+  - **Subs box:** "Parts to craft" moved here from the Subs Ready for New Parts heading; "Salvage Held"; why no route is to
+    switch, as on Route Optimization; buttons View Subs, View Route Optimization and View Parts.
+  - **Retainers box:** "N out, N back within an hour"; buttons View Retainers, View Income and View Gil & Market.
+  - **Supplies box:** the warning settings in one line with "Change in Settings" (was "Warnings are set in Settings");
+    the first to run out coloured as on Supplies; button View Supplies.
+  - **New tables,** each only when something is in it: **FC Houses Not Entered Recently** (with View Free Companies),
+    **Low Repair Kits / Ceruleum** and **Retainers Without a Venture**.
+  - With subs turned off, the subs lines are left out of Needs Attention and the warning settings show under it.
+
 ## 2.7.5 - 2026-12-07
 
 ### Fixed
