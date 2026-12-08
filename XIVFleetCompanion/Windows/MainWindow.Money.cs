@@ -162,18 +162,27 @@ public partial class MainWindow
         ReadLine(reader.Income, FleetReader.MoneyEvery);
         var income = reader.Income.Data;
         if (income == null) return;
+        // Above the tabs, as the app: it's the window for all three.
+        IncomeWindowEditor(income.WindowDays);
+        // What do you run? (Settings): the tabs for what isn't run are left out, as in the app.
+        var subsOn = reader.Settings.Data?.UsesSubs ?? true;
+        var retainersOn = reader.Settings.Data?.UsesRetainers ?? true;
         using var tabs = ImRaii.TabBar("##incomeTabs");
         if (!tabs) return;
-        using (var tab = ImRaii.TabItem("Subs"))
+        if (subsOn)
         {
-            if (tab) DrawSubIncome(income);
+            using (var tab = ImRaii.TabItem("Subs"))
+            {
+                if (tab) DrawSubIncome(income);
+            }
+            using (var tab = ImRaii.TabItem("Loot per Voyage"))
+            {
+                if (tab) DrawLoot(income);
+            }
         }
-        using (var tab = ImRaii.TabItem("Loot per voyage"))
+        if (retainersOn)
         {
-            if (tab) DrawLoot(income);
-        }
-        using (var tab = ImRaii.TabItem("Retainer ventures"))
-        {
+            using var tab = ImRaii.TabItem("Retainer Ventures");
             if (tab) DrawVentureIncome(income);
         }
     }
@@ -184,7 +193,6 @@ public partial class MainWindow
         var notEnough = income.Characters.Count - counted.Count;
         HeadingRuns(T("Fleet real net per day: "), GilRun(counted.Sum(c => c.PerDay)));
         Runs(GilRun(counted.Sum(c => c.SalvagePerDay), ""), T(" salvage − ", Dim), GilRun(counted.Sum(c => c.KitPerDay), ""), T($" repairs, over the last {income.WindowDays} days.", Dim));
-        IncomeWindowEditor(income.WindowDays);
         Ui.Wrapped("Salvage: every piece that came into a character's bags or retainers, at its vendor price (selling or moving it is not counted).");
         if (income.KitCost > 0) Runs(T("Repairs: repair kits used at "), GilRun(income.KitCost), T(" each."));
         else Ui.Wrapped("Repairs: set the repair kit price on the Supplies page" + (WithApp ? " (here or in the app)" : "") + " to count them.");

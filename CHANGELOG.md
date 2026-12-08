@@ -30,6 +30,9 @@ All notable changes to the plugin are recorded here. Versions follow
   hovering a slot that falls short shows gear suggestions: up to ten pieces for that slot the class can wear, at or under
   the target, crafted only when the target says so (was "the app's Retainers tab shows which slots"). The app's Gear
   target is now one column with Edit, as here.
+- **Income:** the tabs are named "Loot per Voyage" and "Retainer Ventures", as the app's headings; the tabs for what
+  you don't run (What do you run?) are left out, as in the app; and "Income over the last [30 days]" sits above the tabs,
+  as in the app, for all three (it was only on the Subs tab). The app's Income page now has the same three tabs.
 
 ## 2.7.5 - 2026-12-07
 
