@@ -183,6 +183,8 @@ namespace XIVFleetCompanion
         public FleetRead<List<RosterRow>> Roster { get; private set; } = new(null, null, null);
         public FleetRead<RetainersRead> Retainers { get; private set; } = new(null, null, null);
         public FleetRead<List<PcRow>> Pcs { get; private set; } = new(null, null, null);
+        /// <summary>The notes above the PCs page's table (PcNotes), read with it.</summary>
+        public FleetRead<PcNotes.Notes> PcNotesRead { get; private set; } = new(null, null, null);
         public FleetRead<RetainerCountsRow> RetainerCounts { get; private set; } = new(null, null, null);
         /// <summary>Characters synced by more than one setup of the plugin (SharedSync), for the Summary and PCs warning.</summary>
         public FleetRead<List<SharedSync.Character>> SharedSync { get; private set; } = new(null, null, null);
@@ -330,6 +332,7 @@ namespace XIVFleetCompanion
                 Roster = Roster with { Error = notSetUp };
                 Retainers = Retainers with { Error = notSetUp };
                 Pcs = Pcs with { Error = notSetUp };
+                PcNotesRead = PcNotesRead with { Error = notSetUp };
                 RetainerCounts = RetainerCounts with { Error = notSetUp };
                 SharedSync = SharedSync with { Error = notSetUp };
                 Fcs = Fcs with { Error = notSetUp };
@@ -383,6 +386,7 @@ namespace XIVFleetCompanion
                         Roster = await Read(conn, ReadRoster, Roster);
                         Retainers = await Read(conn, ReadRetainers, Retainers);
                         Pcs = await Read(conn, ReadPcs, Pcs);
+                        PcNotesRead = await Read(conn, PcNotes.Read, PcNotesRead);
                         Fcs = await Read(conn, ReadFcs, Fcs);
                     }
                     if (money)
@@ -411,7 +415,7 @@ namespace XIVFleetCompanion
                     var text = ReachFailure(ex);
                     if (subs) { Subs = Subs with { Error = text }; Alerts = Alerts with { Error = text }; RetainerCounts = RetainerCounts with { Error = text }; }
                     if (supplies) { Supplies = Supplies with { Error = text }; Credits = Credits with { Error = text }; Summary = Summary with { Error = text }; Salvage = Salvage with { Error = text }; Ventures = Ventures with { Error = text }; }
-                    if (lists) { Roster = Roster with { Error = text }; Retainers = Retainers with { Error = text }; Pcs = Pcs with { Error = text }; Fcs = Fcs with { Error = text }; }
+                    if (lists) { Roster = Roster with { Error = text }; Retainers = Retainers with { Error = text }; Pcs = Pcs with { Error = text }; PcNotesRead = PcNotesRead with { Error = text }; Fcs = Fcs with { Error = text }; }
                     if (money) { Salvage = Salvage with { Error = text }; Income = Income with { Error = text }; Loot = Loot with { Error = text }; }
                     if (parts) { Parts = Parts with { Error = text }; Routes = Routes with { Error = text }; Settings = Settings with { Error = text }; Forecasts = Forecasts with { Error = text }; SubSectors = SubSectors with { Error = text }; }
                     if (market) Market = Market with { Error = text };
@@ -499,6 +503,8 @@ namespace XIVFleetCompanion
             return false;
         }
         private static DateTime? Time(DbDataReader r, string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : Db.Time(r, i).ToLocalTime(); }
+        /// <summary>A time column by its place, in local time (null when empty).</summary>
+        public static DateTime? TimeAt(DbDataReader r, int i) => r.IsDBNull(i) ? null : Db.Time(r, i).ToLocalTime();
 
         public static async Task<FleetSettings> ReadSettings(DbConnection conn)
         {

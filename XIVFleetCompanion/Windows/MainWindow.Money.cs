@@ -327,7 +327,7 @@ public partial class MainWindow
         if (subs.Count == 0) Ui.Text("Nothing matches.");
         // Both tables as tall as their rows, the page scrolling (else the first takes all the height and By route can't be seen).
         else subTable.Draw(FleetOrder.Roster(subs, s => s.SortIndex ?? int.MaxValue, s => s.Character ?? ""), fitRows: true);
-        Heading("By route");
+        Heading("By Route");
         Colored(Dim, "Each route's voyages, best gil a voyage first.");
         var routeTable = live ? lootRoutesLiveTable ??= new FleetTable<LootRoute>("lootRoutesLive", plugin.Configuration, LootRouteColumns(true))
                               : lootRoutesTable ??= new FleetTable<LootRoute>("lootRoutes", plugin.Configuration, LootRouteColumns(false));

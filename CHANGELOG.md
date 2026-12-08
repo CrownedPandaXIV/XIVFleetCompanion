@@ -36,7 +36,16 @@ All notable changes to the plugin are recorded here. Versions follow
 - **Parts:** the tabs are in the app's order, **Summary** first, then Detail, Shopping List and Sub Rules; and with Look
   ahead on, the Summary shows **Needed now** and **Coming up** side by side, as the app's (it was one count). On Detail,
   Status reads "Needs Crafting" and a part needed now shows **"now"** in Due (it was blank), as the app's. The app's
-  Parts page now has the same tabs, heading, "new" rank and coloured Status.
+  Parts page now has the same tabs, heading, "new" rank and coloured Status. Due reads "in 4d 2h (Thu, Oct 23)" with the
+  app's hover, in normal text (it was dimmed).
+- **Subs and Parts Detail: Character always shows** (it can't be hidden), so you can see whose subs the parts go to, as in
+  the app.
+- **PCs page notes, as the app's:** games with no account label; characters no game syncs (the game a character last
+  logged in on syncs without it); the database moved here and which games haven't switched over yet; games whose plugin
+  is too old; and accounts no game has reported for.
+- **Retainers:** the warning for retainers whose items haven't been seen says what it means and what to do, as the app's,
+  with **Which retainers** to unfold (it said "hover Avg ilvl for which").
+- **Income, Loot per Voyage:** "By Route" in Title Case, as the app's.
 
 ## 2.7.5 - 2026-12-07
 

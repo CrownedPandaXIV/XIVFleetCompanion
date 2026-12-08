@@ -1000,7 +1000,7 @@ public partial class MainWindow : Window, IDisposable
             if (SubsTable.SameAsAbove) return;
             CharacterCell(sub.Character, sub.World);
             if (sub.Account.Length > 0) Hover($"Account: {sub.Account}");
-        }, sub => sub.Character),
+        }, sub => sub.Character, Locked: true),
         new("account", "Account", sub => Ui.Text(sub.Account.Length > 0 ? sub.Account : "—"), sub => sub.Account, Hidden: true),
         new("sub", "Sub", sub => Ui.Text(sub.SubName), sub => sub.SubName, Locked: true),
         // Status: back and waiting first, then the soonest back; in port last either way.

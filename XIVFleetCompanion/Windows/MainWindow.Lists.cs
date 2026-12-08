@@ -251,8 +251,17 @@ public partial class MainWindow
         var unseen = read.Retainers.Count(r => !r.ItemsSeen);
         if (unseen > 0)
         {
-            Colored(Amber, $"{unseen} retainer{(unseen == 1 ? "'s" : "s'")} items {(unseen == 1 ? "hasn't" : "haven't")} been seen yet (hover Avg ilvl for which).");
-            Hover("Allagan Tools only knows a retainer's items once it has been opened at a summoning bell on a PC running the plugin.");
+            // As the app's: what it means and what to do, and which retainers (folded).
+            using (ImRaii.PushColor(ImGuiCol.Text, Amber))
+                Ui.Wrapped($"{unseen} retainer{(unseen == 1 ? "'s" : "s'")} items {(unseen == 1 ? "hasn't" : "haven't")} been seen yet, so Where Is It?, the Shopping " +
+                           $"List and salvage counts leave them out. Open {(unseen == 1 ? "it" : "each")} at a summoning bell on a PC running the plugin.");
+            if (ImGui.TreeNode($"Which retainer{(unseen == 1 ? "" : "s")}##unseenRetainers"))
+            {
+                foreach (var r in read.Retainers.Where(r => !r.ItemsSeen))
+                    Ui.Text($"{r.Name} ({(r.Owner.Length > 0 ? r.Owner : "unknown character")}{(r.World.Length > 0 ? $" @ {r.World}" : "")})");
+                Colored(Dim, "Check what I can see (/xivfleet check) shows what each PC can see.");
+                ImGui.TreePop();
+            }
         }
         // In the Roster's order (each owner's place in it), then hiring order, as the app.
         // Worked out again only when a new read comes or the search changes (800 retainers' gear is a lot to look up every frame).
@@ -404,9 +413,11 @@ public partial class MainWindow
         SharedSyncWarning();
         var pcs = reader.Pcs.Data;
         if (pcs == null) return;
+        PcsNotes(pcs, reader.PcNotesRead.Data);
         if (pcs.Count == 0)
         {
             Ui.Wrapped("No PC has reported yet. Each game reports here at its next sync.");
+            UnreportedNote(reader.PcNotesRead.Data);
             return;
         }
         var checks = pcs.Where(p => p.CheckText != null).ToList();
@@ -428,6 +439,58 @@ public partial class MainWindow
                     Ui.Wrapped(line.TrimEnd('\r'));
             }
         }
+        UnreportedNote(reader.PcNotesRead.Data);
+    }
+
+    private void AmberWrapped(string text)
+    {
+        using (ImRaii.PushColor(ImGuiCol.Text, Amber))
+            Ui.Wrapped(text);
+    }
+
+    // The notes above the PCs table, as the app's: games with no account label, characters no game syncs, the database
+    // moved here (and which games haven't switched over), and games whose plugin is too old.
+    private void PcsNotes(List<PcRow> pcs, PcNotes.Notes? notes)
+    {
+        var now = DateTime.Now;
+        var noLabel = pcs.Count(p => p.Account.Length == 0);
+        if (noLabel > 0)
+            AmberWrapped($"{noLabel} game{(noLabel == 1 ? " has" : "s have")} no account label, so Fleet Companion can't tell which account " +
+                         $"{(noLabel == 1 ? "it syncs" : "they sync")} or spot two games syncing the same character. In each game's Fleet Companion " +
+                         "plugin settings, fill in Account Label, for example with the account's name.");
+        if (notes is { Skips.Count: > 0 } n)
+        {
+            var one = n.Skips.Count == 1;
+            AmberWrapped($"{(one ? "1 character isn't" : $"{n.Skips.Count} characters aren't")} synced by any game: " +
+                         string.Join("; ", n.Skips.Select(c => $"{c.Name} ({c.World}, last logged in on {(c.Label.Length > 0 ? c.Label : "(no label)")} on {c.Pc})")) +
+                         $". Only the game a character last logged in on syncs it, and {(one ? "that game is" : "those games are")} syncing without " +
+                         $"{(one ? "it" : "them")}, usually because its AutoRetainer no longer has {(one ? "it" : "them")}. Log in as {(one ? "it" : "each")} " +
+                         $"once on the game that should sync {(one ? "it" : "them")}.");
+        }
+        if (notes?.Moved is { } moved)
+        {
+            if (moved.Waiting.Count > 0)
+                AmberWrapped($"The database moved here from {moved.From} {FleetReader.Ago(moved.At, now)}. Still to switch over: {string.Join(", ", moved.Waiting)}. " +
+                             $"Each switches by itself at its next sync, while {moved.From} is still on. A PC that's no longer used can be removed with the × beside its name.");
+            else if (now - moved.At < TimeSpan.FromDays(14))
+                Colored(Dim, $"The database moved here from {moved.From} {FleetReader.Ago(moved.At, now)}, and every PC has switched over. The old copy on " +
+                             $"{moved.From} isn't used any more; you can remove it there (the app's Settings → Database → Leftovers from moving the database).");
+        }
+        var tooOld = pcs.Where(p => FleetReader.CompareVersions(p.PluginVersion, PcNotes.MinPluginVersion) < 0).ToList();
+        if (tooOld.Count > 0)
+            AmberWrapped($"Update the plugin on {string.Join(", ", tooOld.Select(p => p.Account.Length > 0 ? $"{p.Pc} ({p.Account})" : p.Pc))}. " +
+                         $"Fleet Companion needs plugin {PcNotes.MinPluginVersion} or newer; some columns stay empty until then. In the game: type /xlplugins, " +
+                         "open Installed Plugins, and update XIV Fleet Companion.");
+    }
+
+    // Accounts whose characters sync but no game has reported for, at the foot (as the app's).
+    private void UnreportedNote(PcNotes.Notes? notes)
+    {
+        if (notes is not { Unreported.Count: > 0 } n) return;
+        var now = DateTime.Now;
+        AmberWrapped("No PC has reported for: " + string.Join(", ", n.Unreported.Select(a =>
+            $"{(a.Account.Length > 0 ? a.Account : "no account label")} ({a.Characters} character{(a.Characters == 1 ? "" : "s")}, last synced {(a.LastSynced is DateTime at ? FleetReader.Ago(at, now) : "never")})")) +
+            $". {(n.Unreported.Count == 1 ? "Its PC runs" : "Their PCs run")} a plugin older than 0.10.0.");
     }
 
     // Characters synced by more than one game (SharedSync), as the app's warning on its Summary and PCs pages: which,

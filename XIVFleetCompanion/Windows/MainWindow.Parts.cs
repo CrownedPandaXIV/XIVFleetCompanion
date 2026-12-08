@@ -1,6 +1,8 @@
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility.Raii;
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace XIVFleetCompanion.Windows;
@@ -48,7 +50,7 @@ public partial class MainWindow
     private FleetTable<PartNeed> PartsTable => partsTable ??= new FleetTable<PartNeed>("parts", plugin.Configuration, new List<FleetColumn<PartNeed>>
     {
         // The character once, on its first part (while the table isn't sorted by a column).
-        new("character", "Character", n => { if (!PartsTable.SameAsAbove) CharacterCell(n.Character, n.World); }, n => n.Character),
+        new("character", "Character", n => { if (!PartsTable.SameAsAbove) CharacterCell(n.Character, n.World); }, n => n.Character, Locked: true),
         new("account", "Account", n => Ui.Text(n.Account.Length > 0 ? n.Account : "—"), n => n.Account, Hidden: true),
         new("sub", "Sub", n => Ui.Text(n.SubName), n => n.SubName, Locked: true),
         new("rank", "Rank", n =>
@@ -59,12 +61,15 @@ public partial class MainWindow
         // The class, then the slot ("Shark Hull").
         new("needed", "Needed", n => Ui.Text(n.Needed), n => n.Needed),
         new("slot", "Slot", n => Ui.Text(n.Slot), n => System.Array.IndexOf(PartsPlanner.Slots, n.Slot)),
-        // Look ahead: when a build coming up is due, or "now" (as the app's).
+        // Look ahead: when a build coming up is due, "in 4d 2h (Thu, Oct 23)", or "now" (as the app's).
         new("due", "Due", n =>
         {
             if (n.DueAt is not double due) { Ui.Text("now"); Hover("Needed for the build it should have at its rank now."); return; }
-            Colored(Dim, TimeUntil(due, NowMs));
-            Hover($"Its next build (rank {n.Rank}), due about {LocalDate(due)}: the Subs page's Next build.");
+            var until = TimeUntil(due, NowMs);
+            var date = DateTime.UnixEpoch.AddMilliseconds(due).ToLocalTime().ToString("ddd, MMM d", CultureInfo.CurrentCulture);
+            Ui.Text(until == "now" ? "now" : $"{until} ({date})");
+            Hover($"For its next build at rank {n.Rank} (the Subs page's Next build)" + (until == "now" ? ", which it can switch to already."
+                : $", about {date}. An estimate: see Next rank forecasts on the Subs page for how close these come."));
         }, n => n.DueAt ?? 0),
         // Covered (a spare, or another sub's old part) in green, to craft in amber.
         new("status", "Status", n =>

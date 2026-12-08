@@ -753,6 +753,9 @@ internal static partial class Program
             Check(readerRow.LastSync == null && readerRow.LastRead is { } seen && Math.Abs((DateTime.Now - seen).TotalMinutes) < 1 && readerRow.PluginVersion == "2.0.0.40"
                   && synced.PluginVersion == "2.0.0.40" && synced.LastRead != null,
                 $"PCs: the check-in is read back as when it last read: {readerRow}");
+            var notes = await PcNotes.Read(db);
+            Check(notes.Moved == null && notes.Skips.All(x => x.Name.Length > 0) && notes.Unreported.All(a => a.Account != "A"),
+                $"PCs notes: read from the database ({notes.Unreported.Count} unreported, {notes.Skips.Count} not synced anywhere)");
             var login = await new NpgsqlCommand("SELECT db_user FROM companion_pc_status WHERE pc_name = 'READER'", db).ExecuteScalarAsync();
             Check(login is string { Length: > 0 }, "PCs: the check-in records the login it uses, for a move's checks");
             await Exec(db, "DROP VIEW fleet_pcs_view; ALTER TABLE companion_pc_status DROP COLUMN last_read_at");
@@ -2475,6 +2478,7 @@ internal static partial class Program
             await Same("Roster", FleetReader.ReadRoster);
             await Same("Retainers", FleetReader.ReadRetainers);
             await Same("PCs", FleetReader.ReadPcs);
+            await Same("PCs page notes", PcNotes.Read);
             await Same("retainer counts", FleetReader.ReadRetainerCounts);
             await Same("Free Companies", FleetReader.ReadFcs);
             await Same("Inventory", c => FleetReader.ReadHoldings(c, "true"));
@@ -3173,6 +3177,25 @@ internal static partial class Program
             Check(unlabelled.Count == 1 && string.Join("|", unlabelled[0].Labels) == "|Account 1", "shared sync: the unlabelled start counts too");
             var order = SharedSync.SharedCharacters(new[] { Ch("5", 1, "A", "B"), Ch("5", 2, "B", "A"), Ch("6", 3, "A", "C"), Ch("6", 4, "C", "A"), Ch("7", 5, "A", "B") });
             Check(string.Join(",", order.Select(x => x.Cid)) == "6,5", "shared sync: each character on its own, the most recent first");
+        }
+        {
+            // The PCs page's notes, as the app's (characters/owner-skips.js, ipc/details.js get-pcs).
+            var now = new DateTime(2026, 12, 8, 12, 0, 0);
+            PcRow Pc(string pc, string label, DateTime? sync, DateTime? read = null) =>
+                new(pc, label, "2.7.6", sync, null, null, null, null, null, null, null, null, new List<string>(), null, null, null, read);
+            var setups = new[] { Pc("DESKTOP", "Main", now.AddMinutes(-10)), Pc("LAPTOP", "Alt", now.AddDays(-3)) };
+            var skips = PcNotes.OwnerSkips(new[]
+            {
+                new PcNotes.CharacterLogin("1", "Bex", "Maduin", now.AddHours(-5), "DESKTOP", "Main"),      // its game syncs without it
+                new PcNotes.CharacterLogin("2", "Ann", "Maduin", now.AddMinutes(-12), "DESKTOP", "Main"),   // synced with it
+                new PcNotes.CharacterLogin("3", "Cal", "Maduin", now.AddDays(-5), "LAPTOP", "Alt"),         // its game isn't syncing
+                new PcNotes.CharacterLogin("4", "Dee", "Maduin", now.AddDays(-5), null, null),             // no login known
+            }, setups, now);
+            Check(skips.Count == 1 && skips[0].Name == "Bex" && skips[0].Pc == "DESKTOP" && skips[0].Label == "Main",
+                "PCs notes: a character whose game syncs without it is not synced by any game (as the app's): " + string.Join(", ", skips.Select(x => x.Name)));
+            var waiting = PcNotes.WaitingSince(new[] { Pc("DESKTOP", "Main", now.AddMinutes(-10)), Pc("LAPTOP", "", now.AddDays(-2), now.AddDays(-2)), Pc("OLD", "Alt", null, now.AddMinutes(-5)) },
+                now.AddHours(-1));
+            Check(string.Join(", ", waiting) == "LAPTOP", "PCs notes: the games not heard from since the database moved here (a read counts too): " + string.Join(", ", waiting));
         }
 
         // Inventory: per source (bags, each retainer), gear sets kept as int arrays.
