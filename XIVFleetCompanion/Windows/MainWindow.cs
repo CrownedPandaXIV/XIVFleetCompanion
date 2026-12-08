@@ -1111,7 +1111,9 @@ public partial class MainWindow : Window, IDisposable
         Colored(Dim, $"Fight Club builds: {subs.Count(x => CraftOf(x.Cid, x.SubName)):N0} of {subs.Count:N0} subs");
         Hover("Subs with Fight Club builds ticked: from rank 85 they follow Fight Club's best build after repair kits");
         // In the app's order: account, the Roster's character order, then slot.
-        SubsTable.Draw(subs.Where(x => Matches(subsFilter, x.Character, x.SubName, x.Account, x.Build)).ToList());
+        var shownSubs = subs.Where(x => Matches(subsFilter, x.Character, x.SubName, x.Account, x.Build)).ToList();
+        if (shownSubs.Count == 0 && subs.Count > 0) { Ui.Text("Nothing matches."); return; }
+        SubsTable.Draw(shownSubs);
     }
 
     // Days left: "never" (none used) counts as the most; not enough history has none and goes last.

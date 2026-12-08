@@ -167,7 +167,9 @@ public partial class MainWindow
         if (roster == null) return;
         if (ImGui.Button("Change order##roster")) rosterOrderDraft = FleetOrder.Roster(roster, c => c.SortIndex, c => c.Character).ToList();
         Hover("Move characters up or down in the Character Roster order (used everywhere" + (WithApp ? ", in the game and the app)." : ")."));
-        RosterTable.Draw(roster.Where(c => Matches(rosterFilter, c.Character, c.World, c.Account, c.FcName)).ToList());
+        var shownRoster = roster.Where(c => Matches(rosterFilter, c.Character, c.World, c.Account, c.FcName)).ToList();
+        if (shownRoster.Count == 0 && roster.Count > 0) { Ui.Text("Nothing matches."); return; }
+        RosterTable.Draw(shownRoster);
     }
 
     // ---- Retainers ----
@@ -266,6 +268,7 @@ public partial class MainWindow
             })
             .Where(x => Matches(retainersFilter, x.R.Owner, x.R.Name, x.R.Account, x.Job, x.Venture))
             .ToList(), read, retainersFilter);
+        if (rows.Count == 0 && read.Retainers.Count > 0) { Ui.Text("Nothing matches."); return; }
         RetainersTable.Draw(rows);
     }
 
@@ -453,6 +456,8 @@ public partial class MainWindow
             Ui.Wrapped("No Free Companies yet. They appear once FC Tracker has seen them on a PC running the plugin.");
             return;
         }
-        FcsTable.Draw(fcs.Where(f => Matches(fcsFilter, f.Name, f.Leader, f.Account, f.House, GameNames.World(f.HomeWorld))).ToList());
+        var shownFcs = fcs.Where(f => Matches(fcsFilter, f.Name, f.Leader, f.Account, f.House, GameNames.World(f.HomeWorld))).ToList();
+        if (shownFcs.Count == 0) { Ui.Text("Nothing matches."); return; }
+        FcsTable.Draw(shownFcs);
     }
 }

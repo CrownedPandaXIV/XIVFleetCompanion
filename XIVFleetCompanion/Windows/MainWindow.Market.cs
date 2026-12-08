@@ -128,7 +128,7 @@ public partial class MainWindow
             Heading("Undercut listings");
             Colored(Dim, "Your listings that someone else sells cheaper on the same world (same item and quality), from Universalis, with the cheapest on the data center and region. Biggest gap first.");
             var undercut = kept.Undercut;
-            if (undercut.Count == 0) Ui.Text("None of your listings is undercut on its world.");
+            if (undercut.Count == 0) Ui.Text(all.Any(x => x.Undercut) ? "Nothing matches." : "None of your listings is undercut on its world.");
             else
             {
                 undercutTable ??= new FleetTable<ComparedListing>("marketUndercut", plugin.Configuration, ListingColumns(rivals: true, cheaperBy: true));
@@ -142,7 +142,7 @@ public partial class MainWindow
         Colored(Dim, $"Up for {m.Settings.StaleDays} days or more, since the plugin first saw each listing (a repriced listing keeps its time). Oldest first.");
         StaleDaysEditor(m.Settings.StaleDays);
         var unsold = kept.Unsold;
-        if (unsold.Count == 0) { Ui.Text($"Nothing has been up for {m.Settings.StaleDays} days or more."); return; }
+        if (unsold.Count == 0) { Ui.Text(all.Any(x => x.Listing.Stale) ? "Nothing matches." : $"Nothing has been up for {m.Settings.StaleDays} days or more."); return; }
         // With live prices, the cheapest rivals too (a table of its own, so each keeps its own columns).
         var table = live
             ? unsoldLiveTable ??= new FleetTable<ComparedListing>("marketUnsoldLive", plugin.Configuration, ListingColumns(rivals: true, cheaperBy: false))

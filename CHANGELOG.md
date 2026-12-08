@@ -23,6 +23,8 @@ All notable changes to the plugin are recorded here. Versions follow
 - **Sidebar counts match the Summary:** characters no longer synced are left out of Parts' "ready" and the Summary's
   count, and with subs turned off the subs back and ready aren't counted. The app's sidebar now has the same counts and
   hovers.
+- **"Nothing matches."** when a filter hides every row on Subs, Character Roster, Retainers, Free Companies and Gil &
+  Market (was an empty table, or the "nothing there" text). The app now has the same filter boxes.
 
 ## 2.7.5 - 2026-12-07
 
