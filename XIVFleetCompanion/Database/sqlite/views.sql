@@ -334,7 +334,9 @@ LEFT JOIN character_sort_order so ON so.cid = rl.owner_cid;
 
 CREATE VIEW fleet_retainer_gear_view AS
 -- A high-quality piece is stored at its id + 1,000,000 (the game's numbering): given as the item itself, whose level is the same.
-SELECT retainer_id, CASE WHEN item_id >= 1000000 AND item_id < 2000000 THEN item_id - 1000000 ELSE item_id END AS item_id
+-- hq and sorted_slot_index (the order it's worn in, so the two rings are named Ring 1 and Ring 2 as the app's) come after.
+SELECT retainer_id, CASE WHEN item_id >= 1000000 AND item_id < 2000000 THEN item_id - 1000000 ELSE item_id END AS item_id,
+       CASE WHEN item_id >= 1000000 AND item_id < 2000000 THEN 1 ELSE 0 END AS hq, sorted_slot_index
 FROM companion_inventory_snapshot WHERE sorted_container = 11000 AND item_id IS NOT NULL;
 
 CREATE VIEW fleet_pcs_view AS

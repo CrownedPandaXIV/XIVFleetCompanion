@@ -20,7 +20,7 @@ public partial class MainWindow
     private string fcsFilter = "";
 
     private FleetTable<RosterRow>? rosterTable;
-    private FleetTable<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check)>? retainersTable;
+    private FleetTable<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check, List<FleetReader.GearSlot> Slots)>? retainersTable;
     private FleetTable<PcRow>? pcsTable;
     private FleetTable<FcRow>? fcsTable;
 
@@ -174,9 +174,9 @@ public partial class MainWindow
 
     // ---- Retainers ----
 
-    private readonly Memo<List<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check)>> retainerRowsShown = new();
-    private FleetTable<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check)> RetainersTable => retainersTable ??=
-        new FleetTable<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check)>("retainers", plugin.Configuration, new List<FleetColumn<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check)>>
+    private readonly Memo<List<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check, List<FleetReader.GearSlot> Slots)>> retainerRowsShown = new();
+    private FleetTable<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check, List<FleetReader.GearSlot> Slots)> RetainersTable => retainersTable ??=
+        new FleetTable<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check, List<FleetReader.GearSlot> Slots)>("retainers", plugin.Configuration, new List<FleetColumn<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check, List<FleetReader.GearSlot> Slots)>>
     {
         new("retainer", "Retainer", x => Ui.Text(x.R.Name), x => x.R.Name, Locked: true),
         // The owner once, on their first retainer (while the table isn't sorted by a column).
@@ -201,8 +201,8 @@ public partial class MainWindow
             // Green when the gear meets the retainer's gear target, amber when it falls short, plain with no target.
             var meets = x.Check == "meets" ? Green : x.Check == "short" ? Amber : (Vector4?)null;
             if (x.Ilvl.HasValue) TableCells.Right(x.Ilvl.Value.ToString("0.0", CultureInfo.CurrentCulture), meets); else Colored(Dim, "—");
-            if (x.Check != null) Hover(x.Check == "meets" ? "Every slot meets the gear target." : "Short of the gear target" + (WithApp ? ": the app's Retainers tab shows which slots (hover Avg ilvl there)." : "."));
             if (!x.R.ItemsSeen) Hover("Allagan Tools hasn't seen this retainer's items yet: open it at a summoning bell on a PC running the plugin.");
+            else GearHover(x.R, x.Job, x.Slots);
         }, x => x.Ilvl ?? 0, x => x.Ilvl == null),
         new("venture", "Venture type", x => Ui.Text(x.Venture.Length > 0 ? x.Venture : "—"), x => x.Venture, x => x.Venture.Length == 0),
         // Status: done first, then the soonest done; idle last either way.
@@ -261,15 +261,76 @@ public partial class MainWindow
             {
                 var job = GameNames.Job(r.Job);
                 var items = read.Gear.TryGetValue(r.RetainerId, out var worn) ? worn : null;
-                var pieces = (items ?? new List<int>()).Select(i => GameNames.Gear(i, job)).OfType<FleetReader.GearPiece>().ToList();
+                var pieces = (items ?? new List<WornItem>()).Select(i => GameNames.Gear(i.ItemId, job)).OfType<FleetReader.GearPiece>().ToList();
+                var shown = (items ?? new List<WornItem>()).Select(i => GameNames.Worn(i, job)).ToList();
                 return (R: r, Job: job, Venture: GameNames.Venture(r.VentureId),
-                    Ilvl: items != null ? FleetReader.AverageItemLevel(items, GameNames.ItemLevel) : null,
-                    Check: FleetReader.GearCheck(job, r.TargetMode, r.TargetValue, pieces));
+                    Ilvl: items != null ? FleetReader.AverageItemLevel(items.Select(i => i.ItemId), GameNames.ItemLevel) : null,
+                    Check: FleetReader.GearCheck(job, r.TargetMode, r.TargetValue, pieces),
+                    Slots: FleetReader.GearSlots(job, r.TargetMode, r.TargetValue, shown));
             })
             .Where(x => Matches(retainersFilter, x.R.Owner, x.R.Name, x.R.Account, x.Job, x.Venture))
             .ToList(), read, retainersFilter);
         if (rows.Count == 0 && read.Retainers.Count > 0) { Ui.Text("Nothing matches."); return; }
         RetainersTable.Draw(rows);
+    }
+
+    // The Avg ilvl hover, as the app's: each slot with its item, item level and how it does against the gear target.
+    // The app's second hover (gear suggestions on a slot that falls short) can't be reached inside a tooltip, so a click
+    // opens the same table in a popup, where hovering a slot's status shows them.
+    private void GearHover(RetainerRow r, string job, List<FleetReader.GearSlot> slots)
+    {
+        if (slots.Count == 0) return;
+        var popupId = $"gear##{r.RetainerId}";
+        var suggest = slots.Any(x => FleetReader.CanSuggest(x, r.TargetMode, r.TargetValue));
+        if (ImGui.IsItemHovered())
+        {
+            using var tip = ImRaii.Tooltip();
+            GearSlotTable(r, job, slots, popup: false);
+            if (suggest) Colored(Dim, "Click for gear suggestions.");
+        }
+        if (ImGui.IsItemClicked()) ImGui.OpenPopup(popupId);
+        using var popup = ImRaii.Popup(popupId);
+        if (!popup) return;
+        Ui.Text($"{r.Name}'s gear");
+        GearSlotTable(r, job, slots, popup: true);
+        if (suggest) Colored(Dim, "Hover a slot's status for gear suggestions.");
+    }
+
+    private readonly Dictionary<(string, string?, int?, bool, string), List<FleetReader.GearItem>> gearSuggestions = new();
+
+    private void GearSlotTable(RetainerRow r, string job, List<FleetReader.GearSlot> slots, bool popup)
+    {
+        using var table = ImRaii.Table($"##gearSlots{r.RetainerId}{(popup ? "p" : "t")}", 4, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.PadOuterX);
+        if (!table) return;
+        foreach (var h in new[] { "Slot", "Item", "ilvl", "Status" }) ImGui.TableSetupColumn(h);
+        ImGui.TableHeadersRow();
+        foreach (var slot in slots)
+        {
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn(); Ui.Text(slot.Label);
+            ImGui.TableNextColumn(); Ui.Text(slot.ItemName ?? "Empty");
+            ImGui.TableNextColumn(); Ui.Text(slot.LevelItem?.ToString(CultureInfo.CurrentCulture) ?? "—");
+            ImGui.TableNextColumn();
+            var color = slot.Status == "OK" ? Green : slot.Status is "Mismatch" or "Wrong Job" or "Empty" ? Red : Dim;
+            Colored(color, slot.Status ?? "—");
+            if (!popup || !FleetReader.CanSuggest(slot, r.TargetMode, r.TargetValue) || !ImGui.IsItemHovered()) continue;
+            var key = (job, r.TargetMode, r.TargetValue, r.OnlyCrafted, slot.Label);
+            if (!gearSuggestions.TryGetValue(key, out var found))
+                gearSuggestions[key] = found = FleetReader.GearSuggestions(GameNames.GearItems(job), r.TargetMode, r.TargetValue, r.OnlyCrafted, slot.Label);
+            using var tip = ImRaii.Tooltip();
+            if (found.Count == 0) { Colored(Dim, "No eligible gear found."); continue; }
+            using var list = ImRaii.Table("##gearSuggest", 3, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.PadOuterX);
+            if (!list) continue;
+            foreach (var h in new[] { "Item", "Level", "ilvl" }) ImGui.TableSetupColumn(h);
+            ImGui.TableHeadersRow();
+            foreach (var g in found)
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn(); Ui.Text(g.Name);
+                ImGui.TableNextColumn(); Ui.Text(g.LevelEquip.ToString(CultureInfo.CurrentCulture));
+                ImGui.TableNextColumn(); Ui.Text(g.LevelItem.ToString(CultureInfo.CurrentCulture));
+            }
+        }
     }
 
     // ---- PCs ----

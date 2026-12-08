@@ -25,6 +25,11 @@ All notable changes to the plugin are recorded here. Versions follow
   hovers.
 - **"Nothing matches."** when a filter hides every row on Subs, Character Roster, Retainers, Free Companies and Gil &
   Market (was an empty table, or the "nothing there" text). The app now has the same filter boxes.
+- **Retainers: hover Avg ilvl for each slot, as the app:** the item worn (with "(HQ)"), its item level and how it does
+  against the gear target (OK, Mismatch, Wrong Job, Empty). **Click** it for the same table in a small window, where
+  hovering a slot that falls short shows gear suggestions: up to ten pieces for that slot the class can wear, at or under
+  the target, crafted only when the target says so (was "the app's Retainers tab shows which slots"). The app's Gear
+  target is now one column with Edit, as here.
 
 ## 2.7.5 - 2026-12-07
 
