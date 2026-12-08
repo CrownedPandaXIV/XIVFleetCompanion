@@ -43,7 +43,7 @@ public partial class MainWindow
 
     // Where a part comes from, as the app's Status: a spare, another sub's old part, or crafting.
     private static string PartStatus(PartNeed n) =>
-        n.RecycledFrom != null ? $"Reuse: {n.SpareLocation}" : n.SpareLocation != null ? $"Spare: {n.SpareLocation}" : "Needs crafting";
+        n.RecycledFrom != null ? $"Reuse: {n.SpareLocation}" : n.SpareLocation != null ? $"Spare: {n.SpareLocation}" : "Needs Crafting";
 
     private FleetTable<PartNeed> PartsTable => partsTable ??= new FleetTable<PartNeed>("parts", plugin.Configuration, new List<FleetColumn<PartNeed>>
     {
@@ -59,17 +59,17 @@ public partial class MainWindow
         // The class, then the slot ("Shark Hull").
         new("needed", "Needed", n => Ui.Text(n.Needed), n => n.Needed),
         new("slot", "Slot", n => Ui.Text(n.Slot), n => System.Array.IndexOf(PartsPlanner.Slots, n.Slot)),
-        // Look ahead: when a build coming up is due (needed now: blank).
+        // Look ahead: when a build coming up is due, or "now" (as the app's).
         new("due", "Due", n =>
         {
-            if (n.DueAt is not double due) return;
+            if (n.DueAt is not double due) { Ui.Text("now"); Hover("Needed for the build it should have at its rank now."); return; }
             Colored(Dim, TimeUntil(due, NowMs));
             Hover($"Its next build (rank {n.Rank}), due about {LocalDate(due)}: the Subs page's Next build.");
         }, n => n.DueAt ?? 0),
         // Covered (a spare, or another sub's old part) in green, to craft in amber.
         new("status", "Status", n =>
         {
-            if (n.ToCraft) Colored(Amber, "Needs crafting");
+            if (n.ToCraft) Colored(Amber, "Needs Crafting");
             else
             {
                 Colored(Green, PartStatus(n));
