@@ -33,6 +33,9 @@ All notable changes to the plugin are recorded here. Versions follow
 - **Income:** the tabs are named "Loot per Voyage" and "Retainer Ventures", as the app's headings; the tabs for what
   you don't run (What do you run?) are left out, as in the app; and "Income over the last [30 days]" sits above the tabs,
   as in the app, for all three (it was only on the Subs tab). The app's Income page now has the same three tabs.
+- **Parts:** the tabs are in the app's order, **Summary** first, then Detail, Shopping List and Sub Rules; and with Look
+  ahead on, the Summary shows **Needed now** and **Coming up** side by side, as the app's (it was one count). The app's
+  Parts page now has the same tabs, heading, "new" rank and coloured Status.
 
 ## 2.7.5 - 2026-12-07
 

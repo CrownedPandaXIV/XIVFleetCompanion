@@ -39,7 +39,7 @@ public partial class MainWindow
         return needs;
     }
     private FleetTable<PartNeed>? partsTable;
-    private FleetTable<(string Slot, string Needed, int Count)>? partsCraftTable;
+    private FleetTable<(string Slot, string Needed, int Count, int Ahead)>? partsCraftTable, partsCraftAheadTable;
 
     // Where a part comes from, as the app's Status: a spare, another sub's old part, or crafting.
     private static string PartStatus(PartNeed n) =>
@@ -78,12 +78,21 @@ public partial class MainWindow
         }, n => PartStatus(n)),
     }, n => n.Account, "parts", runKey: n => $"{n.Cid}");
 
-    private FleetTable<(string Slot, string Needed, int Count)> PartsCraftTable => partsCraftTable ??= new FleetTable<(string Slot, string Needed, int Count)>("partsCraft",
-        plugin.Configuration, new List<FleetColumn<(string Slot, string Needed, int Count)>>
+    private FleetTable<(string Slot, string Needed, int Count, int Ahead)> PartsCraftTable => partsCraftTable ??= new FleetTable<(string Slot, string Needed, int Count, int Ahead)>("partsCraft",
+        plugin.Configuration, new List<FleetColumn<(string Slot, string Needed, int Count, int Ahead)>>
         {
             new("needed", "Class needed", x => Ui.Text(x.Needed), x => x.Needed, Locked: true),
             new("slot", "Slot", x => Ui.Text(x.Slot), x => System.Array.IndexOf(PartsPlanner.Slots, x.Slot)),
             new("count", "Still needed", x => RightNumber(x.Count, Amber), x => x.Count),
+        });
+    // With Look ahead on: what is needed now and what builds coming up need, side by side (as the app's).
+    private FleetTable<(string Slot, string Needed, int Count, int Ahead)> PartsCraftAheadTable => partsCraftAheadTable ??= new FleetTable<(string Slot, string Needed, int Count, int Ahead)>("partsCraftAhead",
+        plugin.Configuration, new List<FleetColumn<(string Slot, string Needed, int Count, int Ahead)>>
+        {
+            new("needed", "Class needed", x => Ui.Text(x.Needed), x => x.Needed, Locked: true),
+            new("slot", "Slot", x => Ui.Text(x.Slot), x => System.Array.IndexOf(PartsPlanner.Slots, x.Slot)),
+            new("count", "Needed now", x => RightNumber(x.Count, Amber), x => x.Count),
+            new("ahead", "Coming up", x => RightNumber(x.Ahead, Amber), x => x.Ahead),
         });
 
     private void DrawParts()
@@ -117,16 +126,6 @@ public partial class MainWindow
 
         using var tabs = ImRaii.TabBar("##partsTabs");
         if (!tabs) return;
-        using (var tab = ImRaii.TabItem("Detail"))
-        {
-            if (tab)
-            {
-                PartsTable.DrawControls();
-                var rows = needs.Where(n => Matches(partsFilter, n.Character, n.World, n.Account, n.SubName, n.Slot, n.Needed, PartStatus(n))).ToList();
-                if (rows.Count == 0) Ui.Text(needs.Count == 0 ? "Nothing to change." : "Nothing matches.");
-                else PartsTable.Draw(FleetOrder.Roster(rows, n => n.SortIndex ?? int.MaxValue, n => n.Character));
-            }
-        }
         using (var tab = ImRaii.TabItem("Summary"))
         {
             if (tab)
@@ -135,9 +134,20 @@ public partial class MainWindow
                 if (craft.Count == 0) Ui.Text("Nothing needs crafting: every part needed is covered by a spare or another sub's old part.");
                 else
                 {
-                    PartsCraftTable.DrawControls();
-                    PartsCraftTable.Draw(craft);
+                    var table = partsAheadDays > 0 ? PartsCraftAheadTable : PartsCraftTable;
+                    table.DrawControls();
+                    table.Draw(craft);
                 }
+            }
+        }
+        using (var tab = ImRaii.TabItem("Detail"))
+        {
+            if (tab)
+            {
+                PartsTable.DrawControls();
+                var rows = needs.Where(n => Matches(partsFilter, n.Character, n.World, n.Account, n.SubName, n.Slot, n.Needed, PartStatus(n))).ToList();
+                if (rows.Count == 0) Ui.Text(needs.Count == 0 ? "Nothing to change." : "Nothing matches.");
+                else PartsTable.Draw(FleetOrder.Roster(rows, n => n.SortIndex ?? int.MaxValue, n => n.Character));
             }
         }
         // Everything to craft, gather or buy for those parts (Look ahead's too), less what the fleet holds.
