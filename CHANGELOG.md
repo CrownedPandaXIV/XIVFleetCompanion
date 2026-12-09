@@ -24,6 +24,7 @@ All notable changes to the plugin are recorded here. Versions follow
     0.14.0 or newer"; an older one says only "Older than X on another PC".
   - **Characters:** the "not synced" and "Synced by" hovers and the Remove hover use the app's wording (the "Synced by"
     hover no longer says "in this game" when another PC syncs the character).
+  - **Account bands:** one row reads "1 part", "1 character" or "1 Free Company", not "1 parts".
   - **Free Companies:** the House hover shows just the date it can bid from, and the Last entered hover just the date.
 
 ## 2.7.6 - 2026-12-07

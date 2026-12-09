@@ -44,6 +44,8 @@ public sealed class FleetTable<T>
     private string search = "";
     private readonly Func<T, string?>? account;
     private readonly string countNoun;
+    // One of them, as the app's bands ("1 part", "1 Free Company").
+    private static string Singular(string noun) => noun.EndsWith("ies") ? noun[..^3] + "y" : noun.EndsWith('s') ? noun[..^1] : noun;
     private readonly Func<IReadOnlyList<T>, string?>? groupNote;
     private readonly Func<T, string>? runKey;
     private bool resetSort;
@@ -369,7 +371,7 @@ public sealed class FleetTable<T>
             {
                 // The account's band: its name, how many rows, and anything the table adds ("synced on ...").
                 var band = label;
-                if (countNoun.Length > 0) band += $" · {groupRows.Count} {countNoun}";
+                if (countNoun.Length > 0) band += $" · {groupRows.Count} {(groupRows.Count == 1 ? Singular(countNoun) : countNoun)}";
                 if (groupNote?.Invoke(groupRows) is { Length: > 0 } note) band += $" · {note}";
                 lines.Add(new Line(default!, band));
                 lines.AddRange(groupRows.Select(r => new Line(r, null)));
