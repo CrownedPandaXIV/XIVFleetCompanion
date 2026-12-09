@@ -262,6 +262,7 @@ public partial class MainWindow
         var visible = showHeld ? rows : rows.Where(r => r.Short > 0).ToList();
         ImGui.Spacing();
         Ui.Text(title);
+        TableExportUi.Heading = title;
         if (total != null)
         {
             ImGui.SameLine(0, ImGui.CalcTextSize("  ").X);
@@ -410,6 +411,7 @@ public partial class MainWindow
         ImGui.Spacing();
         Ui.Text("Sub parts to craft");
         ImGui.Separator();
+        TableExportUi.Heading = "Sub parts to craft";
         EditLine();
         Note("Tick parts off as you craft them" + (WithApp ? " (here or in the app); every PC sees it." : "; every game on this PC sees it.") + " Once the plugin sees a crafted part in bags, " +
                      "a retainer or the FC chest, it leaves the list by itself. The materials below are for every part on the list, made or not.");

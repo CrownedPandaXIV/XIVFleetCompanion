@@ -22,7 +22,7 @@ public sealed record FleetColumn<T>(string Key, string Label, Action<T> Draw, Fu
 
 /// <summary>
 /// 2.x's tables, as the app's: click a heading to sort by it (again: the other way; a third time: back to the table's
-/// own order), Reset Sort to go back at once, the Columns button to choose and order the columns (saved), and, where a
+/// own order), Reset Sorting to go back at once, the Columns button to choose and order the columns (saved), and, where a
 /// table has accounts, Group by account while it isn't sorted by a column. Rows come in the table's own order (the
 /// Roster's for characters). Long tables only draw the rows on screen.
 /// </summary>
@@ -53,7 +53,8 @@ public sealed class FleetTable<T>
     private readonly SortCache<T> sortCache = new();
 
     /// <summary>What the table is, after the page's name, in an export's file name ("Characters").</summary>
-    public string Title { get; init; } = "";
+    // The heading the table was last drawn under (its export's name after the page's, as the app's).
+    private string drawnUnder = "";
 
     /// <param name="id">The table's name in the settings (its columns and grouping are saved under it).</param>
     /// <param name="account">A row's account label, for Group by account (null: the table doesn't group).</param>
@@ -162,13 +163,16 @@ public sealed class FleetTable<T>
         config.Save();
     }
 
-    /// <summary>The table's buttons, on the current line: Group by account (while not sorted) or Reset Sort (while
+    /// <summary>The table's buttons, on the current line: Group by account (while not sorted) or Reset Sorting (while
     /// sorted), then Columns.</summary>
+    /// <summary>Back to the table's own order, as Reset Sorting.</summary>
+    public void ResetSort() => resetSort = true;
+
     public void DrawControls()
     {
         if (sorted)
         {
-            if (ImGui.Button($"Reset Sort##{id}")) resetSort = true;
+            if (ImGui.Button($"Reset Sorting##{id}")) resetSort = true;
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("Back to the table's own order (the Character Roster's for characters).");
             ImGui.SameLine();
         }
@@ -187,30 +191,8 @@ public sealed class FleetTable<T>
             using (ImRaii.PushColor(ImGuiCol.Text, Danger)) Ui.Text("Some added columns could not load");
         }
         ImGui.SameLine();
-        TableExportUi.Button(id, Title.Length > 0 ? Title : TitleOf(id), Export);
+        TableExportUi.Button(id, drawnUnder, Export);
     }
-
-    // What a page's table is, after the page's name, in an export's file name (a page with one table needs none).
-    private static string TitleOf(string id) => id switch
-    {
-        "inventoryCharacters" => "Characters",
-        "inventoryFcs" => "Free Company chests",
-        "inventoryTotals" => "Fleet totals",
-        "marketAccounts" => "Accounts",
-        "marketUndercut" => "Undercut",
-        "marketUnsold" or "marketUnsoldLive" => "Unsold",
-        "ventureIncome" or "ventureIncomeLive" => "Retainer ventures",
-        "lootSubs" or "lootSubsLive" => "Loot per voyage, subs",
-        "lootRoutes" or "lootRoutesLive" => "Loot per voyage, routes",
-        "partsCraft" => "Summary",
-        "summaryReadySubs" => "Subs Ready for New Parts",
-        "summaryHouses" => "FC Houses Not Entered Recently",
-        "summaryLowSupplies" => "Low Repair Kits, Ceruleum",
-        "summaryIdleRetainers" => "Retainers Without a Venture",
-        "shoppingBuy" => "Shopping List, to buy",
-        _ when id.StartsWith("shopping", StringComparison.Ordinal) => "Shopping List",
-        _ => "",
-    };
 
     /// <summary>The table as text, as shown: its headings, then every row in the order shown (an account's band as
     /// its own row), each cell as it reads.</summary>
@@ -338,6 +320,7 @@ public sealed class FleetTable<T>
     /// the space left and scrolls itself.</summary>
     public void Draw(IReadOnlyList<T> rows, Action<T>? afterRow = null, bool fitRows = false)
     {
+        drawnUnder = TableExportUi.Heading;
         var shown = Drawn();
         if (shown.Count == 0) return;
         if (extras != null)

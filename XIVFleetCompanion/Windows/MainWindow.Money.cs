@@ -70,7 +70,6 @@ public partial class MainWindow
         SalvageTable.DrawControls();
         FilterBox(ref salvageFilter, "salvage");
         ReadLine(reader.Salvage, FleetReader.MoneyEvery);
-        TrendCardSection("Salvage value, whole fleet (gil)", "salvage_value");
         var salvage = reader.Salvage.Data;
         if (salvage == null) return;
         var rows = salvage.Where(s => Matches(salvageFilter, s.Character, s.World, s.Account)).ToList();
@@ -80,6 +79,7 @@ public partial class MainWindow
         ImGui.Separator();
         Ui.Text($"{Number(rows.Sum(s => s.Standard))} standard, {Number(rows.Sum(s => s.Extravagant))} extravagant");
         Colored(Dim, "Salvage in bags, retainers and saddlebags, and in the FC chest (counted on one member), at the fixed salvage prices.");
+        TrendCardSection("Salvage value, whole fleet (gil)", "salvage_value");
         if (rows.Count == 0) { Ui.Text(salvage.Count == 0 ? "No salvage held." : "Nothing matches."); return; }
         SalvageTable.Draw(rows);
     }
@@ -196,6 +196,7 @@ public partial class MainWindow
         var counted = income.Characters.Where(c => c.Enough).ToList();
         var notEnough = income.Characters.Count - counted.Count;
         HeadingRuns(T("Fleet real net per day: "), GilRun(counted.Sum(c => c.PerDay)));
+        TableExportUi.Heading = ""; // the app's is a card, not a heading, so its table is named "Income"
         Runs(GilRun(counted.Sum(c => c.SalvagePerDay), ""), T(" salvage − ", Dim), GilRun(counted.Sum(c => c.KitPerDay), ""), T($" repairs, over the last {income.WindowDays} days.", Dim));
         Ui.Wrapped("Salvage: every piece that came into a character's bags or retainers, at its vendor price (selling or moving it is not counted).");
         if (income.KitCost > 0) Runs(T("Repairs: repair kits used at "), GilRun(income.KitCost), T(" each."));
@@ -342,7 +343,7 @@ public partial class MainWindow
     private void DrawVentureIncome(IncomeRead income)
     {
         var ventures = FleetOrder.Roster(marketCache.VentureSummaries(income.Ventures, income.WindowDays, VendorPrice), v => v.SortIndex, v => v.Character);
-        HeadingRuns(T("Retainer ventures: "), GilRun(ventures.Sum(v => v.PerDay)), T(" a day"));
+        HeadingRuns(T("Retainer Ventures: "), GilRun(ventures.Sum(v => v.PerDay)), T(" a day"));
         Colored(Dim, $"Venture rewards AutoRetainer recorded over the last {income.WindowDays} days, at what a vendor pays (items are often worth more on the market board).");
         Runs(T($"{Number(ventures.Sum(v => (long)v.Rewards))} rewards, ", Dim), GilRun(ventures.Sum(v => v.Gil)), T(".", Dim));
         ventureMarket = VentureMarketPerDay(income.Ventures, income.WindowDays);

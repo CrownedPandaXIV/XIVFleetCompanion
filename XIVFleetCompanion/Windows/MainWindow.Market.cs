@@ -102,7 +102,7 @@ public partial class MainWindow
         Runs(T($"{Number(stale.Count)} up for {m.Settings.StaleDays}+ days (", staleTone), GilRun(stale.Sum(l => l.Value)), T(")", staleTone));
         ImGui.Separator();
 
-        Heading("Gil per account");
+        Heading("Gil per Account");
         MarketAccountsTable.DrawControls();
         using (var child = Dalamud.Interface.Utility.Raii.ImRaii.Child("##marketAccounts", new Vector2(0, Math.Min(200 * ImGuiHelpers.GlobalScale, (m.Accounts.Count + 2) * ImGui.GetFrameHeightWithSpacing())), false))
         {
@@ -125,7 +125,7 @@ public partial class MainWindow
         if (!m.Settings.LivePrices) Colored(Dim, "Live Market Prices is off: turn it on in Settings" + (WithApp ? " (here or in the app)" : "") + " to see the cheapest rivals and undercut listings.");
         if (live)
         {
-            Heading("Undercut listings");
+            Heading("Undercut Listings");
             Colored(Dim, "Your listings that someone else sells cheaper on the same world (same item and quality), from Universalis, with the cheapest on the data center and region. Biggest gap first.");
             var undercut = kept.Undercut;
             if (undercut.Count == 0) Ui.Text(all.Any(x => x.Undercut) ? "Nothing matches." : "None of your listings is undercut on its world.");
@@ -138,7 +138,7 @@ public partial class MainWindow
             }
         }
 
-        Heading("Listings unsold for a while");
+        Heading("Listings Unsold for a While");
         Colored(Dim, $"Up for {m.Settings.StaleDays} days or more, since the plugin first saw each listing (a repriced listing keeps its time). Oldest first.");
         StaleDaysEditor(m.Settings.StaleDays);
         var unsold = kept.Unsold;

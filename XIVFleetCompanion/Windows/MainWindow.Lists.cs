@@ -11,7 +11,7 @@ namespace XIVFleetCompanion.Windows;
 
 // 2.x, the rest of the tabs: the Roster, Retainers, PCs, Free Companies and Inventory pages, from the database's views
 // (FleetReader). Each reads every minute while it's shown, in the app's order (the Roster's for characters), and has
-// the app's table controls (FleetTable: sorting, Reset Sort, Columns, Group by account). The Roster order, gear targets
+// the app's table controls (FleetTable: sorting, Reset Sorting, Columns, Group by account). The Roster order, gear targets
 // and removing a PC can be changed here too (MainWindow.Edits.cs); removing a character stays in the app.
 public partial class MainWindow
 {

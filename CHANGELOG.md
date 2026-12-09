@@ -23,6 +23,14 @@ All notable changes to the plugin are recorded here. Versions follow
   now shows here too (what use per day and days left mean, and how many characters without subs are left out). The FC
   credits table shows each Free Company's world after its name. The Account column offered there is the extra
   columns' one (the table's own hidden copy is gone).
+- **Salvage laid out as the app's:** the total, the standard and extravagant count and the note come first, then the
+  trend card.
+- **Headings in Title Case, as the app's:** Gil per Account, Undercut Listings, Listings Unsold for a While and Retainer
+  Ventures.
+- **Export file names, as the app's:** the page, then the heading the table is under ("Gil & Market - Gil per Account",
+  "Income - Loot per Voyage", "Parts - Craft first"), or the page alone when it has none.
+- **Reset Sorting, as the app's** (was "Reset Sort"). Levelling Plan's note under a sorted table ends with a **Back to plan
+  order** link, as the app's.
 - **Summary laid out as the app's,** so the two match section for section:
   - Headings in Title Case ("Needs Attention", "Subs Ready for New Parts").
   - **Subs box:** "Parts to craft" moved here from the Subs Ready for New Parts heading; "Salvage Held"; why no route is to

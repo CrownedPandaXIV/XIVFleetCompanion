@@ -118,6 +118,7 @@ public partial class MainWindow : Window, IDisposable
         ImGui.SameLine();
         TableExportUi.Draw();
         TableExportUi.Page = PageNames.TryGetValue(shown, out var pageName) ? pageName : "";
+        TableExportUi.Heading = "";
         using var page = ImRaii.Child("##page", Vector2.Zero, false);
         if (!page.Success) return;
         if (NeedsStoreChoice)
@@ -553,6 +554,7 @@ public partial class MainWindow : Window, IDisposable
         ImGui.Spacing();
         Tinted(headingColor, text);
         ImGui.Separator();
+        TableExportUi.Heading = text;
     }
 
     // "Label: 1,234 gil" with the amount in gil's gold (plain in a look without one).
@@ -586,6 +588,8 @@ public partial class MainWindow : Window, IDisposable
         ImGui.Spacing();
         Runs(runs.Select(r => (r.Text, r.Color ?? headingColor)).ToArray());
         ImGui.Separator();
+        // Named by its first piece, as the app's heading text before any span ("Loot per Voyage: 1,234 gil a day" -> "Loot per Voyage").
+        TableExportUi.Heading = runs.Length > 0 ? runs[0].Text.Trim().TrimEnd(':').Trim() : "";
     }
 
     // When it was read, and why the last read failed (the last good numbers stay shown).
