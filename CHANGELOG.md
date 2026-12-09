@@ -3,6 +3,30 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.7 - 2026-12-09
+
+### Changed
+- **Matched to the app (parity audit):**
+  - **Income:** the Subs tab opens with the app's three cards, Fleet real net per day, Against expected and Below
+    expected ("Nobody" when no one is), and the app's note under them, which now also says how many characters with no
+    subs built are left out. The market columns explain their prices on hover.
+  - **Supplies:** Fleet use per day, To last N days, buy, and Runs out first are cards, as in the app.
+  - **Market:** Fleet gil and Up for sale are cards, as in the app.
+  - **Voyage Planner:** the gil card reads "expected, at vendor prices (salvage at the Salvage page's)".
+  - **Subs:** "Back" says "Back and waiting to be collected" on hover.
+  - **Shopping List:** "Buy from vendors" with nothing in it says "Nothing on this list is sold by a vendor."; its
+    checkbox no longer has a hover.
+  - **Trends:** the character tile is "FC points (as FC leader)" and, when empty, says it is recorded only for a
+    character that leads its Free Company. "Remove one to add another.", and the × hovers "Remove".
+  - **Parts:** with nothing to change, "No needs found - every sub matches its target build." (with Look ahead on, "...,
+    with no new build due in that time.").
+  - **PCs:** a plugin too old for the app shows "(update)" in red, with "Too old for this app: update the plugin to
+    0.14.0 or newer"; an older one says only "Older than X on another PC".
+  - **Characters:** the "not synced" and "Synced by" hovers and the Remove hover use the app's wording (the "Synced by"
+    hover no longer says "in this game" when another PC syncs the character).
+  - **Account bands:** one row reads "1 part", "1 character" or "1 Free Company", not "1 parts".
+  - **Free Companies:** the House hover shows just the date it can bid from, and the Last entered hover just the date.
+
 ## 2.7.6 - 2026-12-07
 
 ### Added

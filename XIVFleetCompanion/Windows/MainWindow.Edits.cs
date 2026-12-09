@@ -460,8 +460,8 @@ public partial class MainWindow
         if (characterToRemove != c.Cid)
         {
             if (ImGui.SmallButton($"Remove##char{c.Cid}")) characterToRemove = c.Cid;
-            Hover("Removes the character and what is stored for it: subs, retainers (and their market listings), inventory and Free Company details. " +
-                  "Its Trends history and venture rewards are kept but don't show. If a game still syncs it, it comes back at the next sync, so untick it in Settings → Characters there first.");
+            Hover("This removes the character and what is stored for it: subs, retainers (and their market listings), inventory and Free Company details. " +
+                  "Its chart history and venture rewards are kept but don't show.\nIf the plugin still syncs it, it comes back at the next sync (with its chart history), so untick it in the plugin's Characters list first.");
             return;
         }
         using (ImRaii.PushColor(ImGuiCol.Button, Red with { W = 0.6f }))

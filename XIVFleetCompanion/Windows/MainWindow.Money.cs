@@ -169,7 +169,7 @@ public partial class MainWindow
             new("perDay", "Vendor value / day", v => TableCells.Right(Gil(v.PerDay), Green), v => v.PerDay),
             new("top", "Most valuable", v => Ui.Text(string.Join(", ", v.Top.Select(t => $"{ItemName(t.ItemId, false)} ×{Number(t.Quantity)}")))),
         }.Concat(live ? Universalis.Scopes.Select(s => new FleetColumn<FleetReader.VentureSummary>($"market{s}", $"{(s == "world" ? "World" : s == "dc" ? "DC" : "Region")} market / day",
-            v => { if (VentureMarketOf(v.Cid, s) is double g) TableCells.Right(Gil(g), Green); else Colored(Dim, "—"); },
+            v => { if (VentureMarketOf(v.Cid, s) is double g) TableCells.Right(Gil(g), Green); else Colored(Dim, "—"); MarketCellHover(s); },
             v => VentureMarketOf(v.Cid, s) ?? 0)) : Enumerable.Empty<FleetColumn<FleetReader.VentureSummary>>()).ToList();
 
     private double? VentureMarketOf(long cid, string scope) =>
@@ -208,31 +208,39 @@ public partial class MainWindow
         }
     }
 
+    // As the app's incomeSigned: "+1,234", "−1,234" or "0".
+    private static string Signed(double value)
+    {
+        var n = (long)Math.Round(value);
+        return $"{(n > 0 ? "+" : n < 0 ? "−" : "")}{Number(Math.Abs(n))}";
+    }
+
     private void DrawSubIncome(IncomeRead income)
     {
         var counted = income.Characters.Where(c => c.Enough).ToList();
         var notEnough = income.Characters.Count - counted.Count;
-        HeadingRuns(T("Fleet real net per day: "), GilRun(counted.Sum(c => c.PerDay)));
         TableExportUi.Heading = ""; // the app's is a card, not a heading, so its table is named "Income"
-        Runs(GilRun(counted.Sum(c => c.SalvagePerDay), ""), T(" salvage − ", Dim), GilRun(counted.Sum(c => c.KitPerDay), ""), T($" repairs, over the last {income.WindowDays} days.", Dim));
-        Ui.Wrapped("Salvage: every piece that came into a character's bags or retainers, at its vendor price (selling or moving it is not counted).");
-        if (income.KitCost > 0) Runs(T("Repairs: repair kits used at "), GilRun(income.KitCost), T(" each."));
-        else Ui.Wrapped("Repairs: set the repair kit price on the Supplies page" + (WithApp ? " (here or in the app)" : "") + " to count them.");
-        Ui.Wrapped((notEnough > 0 ? $"{notEnough} character{(notEnough == 1 ? " has" : "s have")} less than a day of salvage history. " : "") +
-                          "Expected: what Fight Club says the subs' routes make a day after repair kits (the Subs page's Current gil/day).");
-        // As the app's Against expected and Below expected tiles.
+        // As the app's three cards: Fleet real net per day, Against expected and Below expected.
         var compared = counted.Where(c => Share(c) != null).ToList();
-        if (compared.Count > 0)
-        {
-            var real = compared.Sum(c => c.PerDay);
-            var expected = compared.Sum(c => ExpectedOf(c.Cid)!.Value.Expected!.Value);
-            var share = real / expected;
-            Vector4? tone = share < 0.75 ? Red : share < 0.9 ? Amber : null;
-            Runs(T($"Against expected: {SubRoutes.Round(share * 100):0}% of ", tone), GilRun(expected), T($" a day ({compared.Count} character{(compared.Count == 1 ? "" : "s")} compared: {(real - expected >= 0 ? "+" : "−")}", tone),
-                GilRun(Math.Abs(real - expected)), T(" a day)", tone));
-            var below = compared.Count(c => Share(c) < 0.9);
-            if (below > 0) Colored(Amber, $"{below} character{(below == 1 ? " is" : "s are")} below expected (amber under 90%, red under 75%).");
-        }
+        var real = compared.Sum(c => c.PerDay);
+        var expected = compared.Sum(c => ExpectedOf(c.Cid)!.Value.Expected!.Value);
+        var below = compared.Count(c => Share(c) < 0.9);
+        SummaryCards("##incomeCards",
+            ("Fleet real net per day", new[] { GilRun(counted.Sum(c => c.PerDay)) },
+                new[] { GilRun(counted.Sum(c => c.SalvagePerDay), ""), T(" salvage − "), GilRun(counted.Sum(c => c.KitPerDay), ""), T(" repairs") }),
+            ("Against expected", compared.Count == 0 ? new[] { T("—") } : new[] { T($"{SubRoutes.Round(real / expected * 100):0}% of "), GilRun(expected), T(" a day") },
+                compared.Count == 0 ? new[] { T("0 characters compared") }
+                    : new[] { T($"{compared.Count} character{(compared.Count == 1 ? "" : "s")} compared: "), T($"{Signed(real - expected)} gil", Palette.Gil), T(" a day") }),
+            ("Below expected", new[] { T(below == 0 ? "Nobody" : $"{below} character{(below == 1 ? "" : "s")}") },
+                new[] { T("Amber under 90% of expected, red under 75%.") }));
+        // What the numbers mean, as the app's note.
+        var withoutSubs = reader.Roster.Data?.Count(r => r.SubsBuilt == 0) ?? 0;
+        Ui.Wrapped($"Salvage: every piece that came into a character's bags or retainers over the last {income.WindowDays} days, at its vendor price (selling or moving it is not counted).");
+        if (income.KitCost > 0) Runs(T("Repairs: repair kits used at "), GilRun(income.KitCost), T(" each."));
+        else Ui.Wrapped("Repairs: repair kits used (set the repair kit price on the Supplies page" + (WithApp ? " (here or in the app)" : "") + " to count them).");
+        Ui.Wrapped("Expected: the subs' Current gil/day from the Subs page, for the routes they are on now." +
+                   (notEnough > 0 ? $" {notEnough} character{(notEnough == 1 ? " has" : "s have")} less than a day of salvage history." : "") +
+                   (withoutSubs > 0 ? $" {withoutSubs} character{(withoutSubs == 1 ? "" : "s")} with no subs built {(withoutSubs == 1 ? "is" : "are")} left out." : ""));
         IncomeTable.DrawControls();
         var rows = income.Characters.Where(c => Matches(incomeFilter, c.Character, c.World, c.Account)).ToList();
         if (rows.Count == 0) { Ui.Text(income.Characters.Count == 0 ? "No characters with subs built yet." : "Nothing matches."); return; }
@@ -281,6 +289,9 @@ public partial class MainWindow
         lootMarket != null && lootMarket.TryGetValue(scope, out var m) && m.Subs.TryGetValue(s.Key, out var v) ? v : null;
     private (double Gil, int Voyages, double PerVoyage)? LootRouteMarket(LootRoute r, string scope) =>
         lootMarket != null && lootMarket.TryGetValue(scope, out var m) && m.Routes.TryGetValue(r.Route, out var v) ? v : null;
+    // A market cell's hover, as the app's.
+    private static void MarketCellHover(string scope) =>
+        Hover($"At the market price on the {(scope == "world" ? "character's world" : scope == "dc" ? "data center" : "region")} (Universalis: the cheapest listing, a lone low one skipped, checked against recent sales); items not on the market board at what a vendor pays.");
     private static string ScopeLabel(string scope) => scope == "world" ? "World" : scope == "dc" ? "DC" : "Region";
 
     private List<FleetColumn<LootSub>> LootSubColumns(bool live) => new List<FleetColumn<LootSub>>
@@ -295,7 +306,7 @@ public partial class MainWindow
             new("expected", "Expected / day", s => GilDayCell(s.ExpectedPerDay, "No sub of this name on its character's Subs page matches Fight Club's routes."),
                 s => s.ExpectedPerDay ?? double.MinValue, s => s.ExpectedPerDay == null),
         }.Concat(live ? Universalis.Scopes.Select(scope => new FleetColumn<LootSub>($"market{scope}", $"{ScopeLabel(scope)} market / day",
-            s => { if (LootSubMarket(s, scope) is { } m) TableCells.Right(Gil(m.PerDay), Green); else Colored(Dim, "—"); },
+            s => { if (LootSubMarket(s, scope) is { } m) TableCells.Right(Gil(m.PerDay), Green); else Colored(Dim, "—"); MarketCellHover(scope); },
             s => LootSubMarket(s, scope)?.PerDay ?? double.MinValue)) : Enumerable.Empty<FleetColumn<LootSub>>()).ToList();
 
     private List<FleetColumn<LootRoute>> LootRouteColumns(bool live) => new List<FleetColumn<LootRoute>>
@@ -305,7 +316,7 @@ public partial class MainWindow
             new("voyages", "Voyages", r => RightNumber(r.Voyages), r => r.Voyages),
             new("perVoyage", "Vendor gil / voyage", r => GilCell((long)SubRoutes.Round(r.PerVoyage)), r => r.PerVoyage),
         }.Concat(live ? Universalis.Scopes.Select(scope => new FleetColumn<LootRoute>($"market{scope}", $"{ScopeLabel(scope)} market / voyage",
-            r => { if (LootRouteMarket(r, scope) is { } m) GilCell((long)SubRoutes.Round(m.PerVoyage)); else Colored(Dim, "—"); },
+            r => { if (LootRouteMarket(r, scope) is { } m) GilCell((long)SubRoutes.Round(m.PerVoyage)); else Colored(Dim, "—"); MarketCellHover(scope); },
             r => LootRouteMarket(r, scope)?.PerVoyage ?? double.MinValue)) : Enumerable.Empty<FleetColumn<LootRoute>>()).ToList();
 
     // The item prices the outlier checks changed (a lone low listing skipped, or recent sales used), in amber, each on hover.

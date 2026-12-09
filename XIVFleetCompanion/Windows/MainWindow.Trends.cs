@@ -485,13 +485,13 @@ public partial class MainWindow
             Ui.Text(items.FirstOrDefault(x => x.Id == id).Label ?? id);
             ImGui.SameLine();
             if (ImGui.SmallButton($"x##trendRemove{id}")) trendSelection.RemoveAll(s => s.Id == id);
-            Hover("Take this off the chart");
+            Hover("Remove");
             ImGui.SameLine(0, 14 * ImGuiHelpers.GlobalScale);
         }
         ImGui.NewLine();
         if (trendSelection.Count >= TrendsMath.MaxSeries)
         {
-            Colored(Dim, $"Up to {TrendsMath.MaxSeries} at a time. Take one off to add another.");
+            Colored(Dim, $"Up to {TrendsMath.MaxSeries} at a time. Remove one to add another.");
             return;
         }
         var noun = trendScope == "characters" ? "a character" : "a Free Company";
@@ -546,7 +546,7 @@ public partial class MainWindow
 
     /// <summary>One value for the whole fleet, a character ("character") or a Free Company ("fc") over `days`: its value
     /// now and change, the chart, and a button to open it on the Trends page. With ownDays, its own 7 / 30 / 90 days.</summary>
-    private void TrendCard(string title, string metricKey, string scope, string? subjectId, int days, float height, bool ownDays)
+    private void TrendCard(string title, string metricKey, string scope, string? subjectId, int days, float height, bool ownDays, string emptyNote = "No history recorded for this yet.")
     {
         var key = $"{metricKey}|{scope}|{subjectId}";
         if (ownDays) days = cardDays.TryGetValue(key, out var chosenDays) ? chosenDays : days;
@@ -583,7 +583,7 @@ public partial class MainWindow
             OpenTrends(metricKey, scope == "character" ? "characters" : scope == "fc" ? "fcs" : "fleet", subjectId, days >= 365 ? "1y" : days >= 90 ? "90d" : days >= 30 ? "30d" : "7d");
         if (error != null) Colored(Amber, $"Could not read this chart: {error}");
         else if (result == null) Colored(Dim, "Reading...");
-        else if (stats?.Current == null) Colored(Dim, "No history recorded for this yet.");
+        else if (stats?.Current == null) Colored(Dim, emptyNote);
         else TrendChart($"card{key}", result.Timestamps, new List<(string, Vector4, IReadOnlyList<double?>)> { (title, TrendColors[0], values!) }, height, loading, zoomable: false);
     }
 
@@ -621,7 +621,7 @@ public partial class MainWindow
             }
         }
         var cards = detail.Kind == "character"
-            ? new[] { ("Gil", "gil"), ("Ceruleum", "ceruleum"), ("Repair kits", "repair_kits"), ("FC points (this character leads the FC)", "fc_points"), ("Salvage value, bags and retainers (gil)", "salvage_value") }
+            ? new[] { ("Gil", "gil"), ("Ceruleum", "ceruleum"), ("Repair kits", "repair_kits"), ("FC points (as FC leader)", "fc_points"), ("Salvage value, bags and retainers (gil)", "salvage_value") }
             : new[] { ("FC points", "fc_points"), ("Salvage value in the FC chest (gil)", "salvage_value"), ("Salvage items in the FC chest", "salvage_items") };
         // Only what's recorded for it.
         var recorded = meta.Catalog.Where(r => r.SubjectType == detail.Kind).Select(r => r.Metric).ToHashSet();
@@ -632,7 +632,9 @@ public partial class MainWindow
             var metric = TrendsMath.Metric(key);
             if (metric.PartsFor(detail.Kind)?.Any(p => recorded.Contains(p.Metric)) != true) continue;
             Ui.NextColumn();
-            TrendCard(title, key, detail.Kind, detail.Id, trendDetailDays, 150 * ImGuiHelpers.GlobalScale, ownDays: false);
+            // Recorded only for an FC's leader: for anyone else it's empty, and says why, as in the app.
+            TrendCard(title, key, detail.Kind, detail.Id, trendDetailDays, 150 * ImGuiHelpers.GlobalScale, ownDays: false,
+                detail.Kind == "character" && key == "fc_points" ? "Recorded only for a character that leads its Free Company. See the Free Company's own trends." : "No history recorded for this yet.");
             ImGui.Spacing();
         }
     }

@@ -578,8 +578,7 @@ public partial class MainWindow
                 }
                 else
                 {
-                    Colored(Dim, "expected, at vendor prices");
-                    Hover("Salvage at the Salvage page's prices.");
+                    Colored(Dim, "expected, at vendor prices (salvage at the Salvage page's)");
                 }
                 ImGui.TableNextColumn();
                 BoxTitle("Gil per day", PlannerN(plan.GilPerDay), Palette.Gil);
