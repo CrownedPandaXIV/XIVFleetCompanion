@@ -1,0 +1,143 @@
+{
+  "about": "Made by the app (tests/salvage-brought-back-fixture.js); the plugin checks SalvageBroughtBack.Work against it.",
+  "cases": [
+    {
+      "name": "nothing brought back",
+      "voyages": [
+        {
+          "returned_at": "2026-09-15T12:00:00.000Z",
+          "salvage_pieces": 0,
+          "gil": 0,
+          "account": "Main"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "two accounts, an FC outside the Roster, voyages before the first salvage left out",
+      "voyages": [
+        {
+          "returned_at": "2026-06-15T12:00:00.000Z",
+          "salvage_pieces": 0,
+          "gil": 0,
+          "account": "Main"
+        },
+        {
+          "returned_at": "2026-10-07T12:00:00.000Z",
+          "salvage_pieces": 3,
+          "gil": 30000,
+          "account": "Main"
+        },
+        {
+          "returned_at": "2026-10-20T12:00:00.000Z",
+          "salvage_pieces": 0,
+          "gil": 0,
+          "account": "Main"
+        },
+        {
+          "returned_at": "2026-11-02T12:00:00.000Z",
+          "salvage_pieces": 1,
+          "gil": 34500,
+          "account": "Alt"
+        },
+        {
+          "returned_at": "2026-11-14T12:00:00.000Z",
+          "salvage_pieces": 2,
+          "gil": 18000,
+          "account": null
+        },
+        {
+          "returned_at": "2027-01-10T12:00:00.000Z",
+          "salvage_pieces": 1234,
+          "gil": 12345678,
+          "account": "Alt"
+        }
+      ],
+      "expected": {
+        "since": 1791374400000,
+        "gil": 12428178,
+        "pieces": 1240,
+        "voyages": 5,
+        "months": [
+          {
+            "key": "2026-10",
+            "label": "Oct 2026",
+            "gil": 30000,
+            "pieces": 3,
+            "voyages": 2
+          },
+          {
+            "key": "2026-11",
+            "label": "Nov 2026",
+            "gil": 52500,
+            "pieces": 3,
+            "voyages": 2
+          },
+          {
+            "key": "2027-01",
+            "label": "Jan 2027",
+            "gil": 12345678,
+            "pieces": 1234,
+            "voyages": 1
+          }
+        ],
+        "accounts": [
+          {
+            "label": "Alt",
+            "gil": 12380178,
+            "pieces": 1235,
+            "voyages": 2
+          },
+          {
+            "label": "Main",
+            "gil": 30000,
+            "pieces": 3,
+            "voyages": 2
+          },
+          {
+            "label": null,
+            "gil": 18000,
+            "pieces": 2,
+            "voyages": 1
+          }
+        ],
+        "hover": "Brought back each month:\nOct 2026: 30,000 gil (3 pieces, 2 voyages)\nNov 2026: 52,500 gil (3 pieces, 2 voyages)\nJan 2027: 12,345,678 gil (1,234 pieces, 1 voyage)"
+      }
+    },
+    {
+      "name": "one voyage, one piece",
+      "voyages": [
+        {
+          "returned_at": "2026-12-03T12:00:00.000Z",
+          "salvage_pieces": 1,
+          "gil": 8000,
+          "account": null
+        }
+      ],
+      "expected": {
+        "since": 1796299200000,
+        "gil": 8000,
+        "pieces": 1,
+        "voyages": 1,
+        "months": [
+          {
+            "key": "2026-12",
+            "label": "Dec 2026",
+            "gil": 8000,
+            "pieces": 1,
+            "voyages": 1
+          }
+        ],
+        "accounts": [
+          {
+            "label": null,
+            "gil": 8000,
+            "pieces": 1,
+            "voyages": 1
+          }
+        ],
+        "hover": "Brought back each month:\nDec 2026: 8,000 gil (1 piece, 1 voyage)"
+      }
+    }
+  ]
+}

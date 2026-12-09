@@ -373,8 +373,15 @@ public partial class MainWindow
                 }
             }
         }
-        ImGui.SameLine(0, 16 * scale);
-        if (ImGui.Button(trendTable ? "Show as chart##trendView" : "Show as table##trendView")) trendTable = !trendTable;
+        // Chart or table, as the app's View buttons.
+        foreach (var (label, table) in new[] { ("Chart", false), ("Table", true) })
+        {
+            ImGui.SameLine(0, table ? 2 * scale : 16 * scale);
+            using (ImRaii.PushColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive], trendTable == table))
+            {
+                if (ImGui.Button($"{label}##trendView")) trendTable = table;
+            }
+        }
 
         // Whose, in compare: each with its colour, and a list to add more from.
         var items = trendScope == "characters" ? meta.Characters.Select(c => (c.Id, c.Label)).ToList()

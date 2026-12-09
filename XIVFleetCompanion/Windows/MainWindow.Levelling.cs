@@ -390,7 +390,7 @@ public partial class MainWindow
             lvTarget = lvTargets.TryGetValue(r.Key, out var tt2) && tt2 > r.S.Rank ? tt2 : null;
             lvEveryFc = false;
         }),
-    }) { Title = "Levelling Plan, every sub" };
+    });
 
     // The stages as the shared table (columns to size, move, sort and choose, remembered), each part swap as an amber line
     // before the first stage that uses it while the table is in plan order. As the app's LvStages.
@@ -409,7 +409,13 @@ public partial class MainWindow
         LvStageTable.BeforeColor = Amber;
         LvStageTable.DrawControls();
         LvStageTable.Draw(rows, fitRows: true);
-        if (LvStageTable.Sorted && plan.Swaps.Count > 0) Colored(Dim, "The part swaps show between the stages in plan order: Reset Sort goes back to it.");
+        if (LvStageTable.Sorted && plan.Swaps.Count > 0)
+        {
+            // As the app's: the note, then a "Back to plan order" link.
+            Colored(Dim, "The part swaps show between the stages in plan order.");
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Back to plan order##lvPlanOrder")) LvStageTable.ResetSort();
+        }
     }
 
     private static List<LvRow> LvStageRows(PlannerGame g, Levelling.Plan plan)
@@ -506,5 +512,5 @@ public partial class MainWindow
             }
             Hover("Open this stage's build and route in Sub Calculator → Voyage Planner.");
         }),
-    }) { Title = "Levelling Plan" };
+    });
 }

@@ -358,10 +358,11 @@ namespace XIVFleetCompanion
             return string.Join(", ", parts);
         }
 
-        /// <summary>The Parts page's summary: how many of each part still need crafting, by slot (hull, stern, bow, bridge) then most first.</summary>
-        public static List<(string Slot, string Needed, int Count)> ToCraft(IEnumerable<PartNeed> needs) =>
+        /// <summary>The Parts page's summary: how many of each part still need crafting, now (Count) and for builds coming up
+        /// (Ahead, with Look ahead), by slot (hull, stern, bow, bridge) then most first, as the app's.</summary>
+        public static List<(string Slot, string Needed, int Count, int Ahead)> ToCraft(IEnumerable<PartNeed> needs) =>
             needs.Where(n => n.ToCraft).GroupBy(n => (n.Slot, n.Needed))
-                .Select(g => (g.Key.Slot, g.Key.Needed, Count: g.Count()))
-                .OrderBy(x => Array.IndexOf(Slots, x.Slot)).ThenByDescending(x => x.Count).ToList();
+                .Select(g => (g.Key.Slot, g.Key.Needed, Count: g.Count(n => !n.Ahead), Ahead: g.Count(n => n.Ahead)))
+                .OrderBy(x => Array.IndexOf(Slots, x.Slot)).ThenByDescending(x => x.Count + x.Ahead).ToList();
     }
 }

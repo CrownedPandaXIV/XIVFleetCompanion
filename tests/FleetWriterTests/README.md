@@ -49,6 +49,7 @@ t=../XIVFleetCompanion/tests/FleetWriterTests
 for f in parts routes trends edits fight-club calculator; do node tests/db/$f-fixture.js $t/$f-fixture.json; done
 node tests/themes-fixture.js $t/themes-fixture.json
 node tests/market-fixture.js $t/market-fixture.json
+node tests/salvage-brought-back-fixture.js $t/salvage-brought-back-fixture.json
 node tests/db/plugin-database-fixture.js ../XIVFleetCompanion
 ```
 

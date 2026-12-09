@@ -356,8 +356,12 @@ public partial class MainWindow
 
     private void IncomeWindowEditor(int current)
     {
+        // The words before the choice, as the app's "Income over the last [30 days]".
+        ImGui.AlignTextToFramePadding();
+        Ui.Text("Income over the last");
+        ImGui.SameLine();
         ImGui.SetNextItemWidth(100 * ImGuiHelpers.GlobalScale);
-        using (var combo = Ui.Combo("Income over##incomeWindow", $"{current} days"))
+        using (var combo = Ui.Combo("##incomeWindow", $"{current} days"))
         {
             if (combo)
                 foreach (var d in FleetEdits.WindowChoices)

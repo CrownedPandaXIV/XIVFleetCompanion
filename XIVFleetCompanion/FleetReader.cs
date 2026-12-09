@@ -39,10 +39,14 @@ namespace XIVFleetCompanion
     /// named in the window from the game's own files; VentureEndsAt in Unix seconds.</summary>
     public sealed record RetainerRow(long RetainerId, string Owner, string World, string Account, int SortIndex, string Name,
         int Job, int? Level, long? Gil, bool HasVenture, int VentureId, long VentureEndsAt, int HireOrder,
-        string? TargetMode, int? TargetValue, bool OnlyCrafted, bool ItemsSeen);
+        string? TargetMode, int? TargetValue, bool OnlyCrafted, bool ItemsSeen, long OwnerCid = 0);
 
-    /// <summary>The retainers and the items each wears (fleet_retainer_gear_view: retainer, item number).</summary>
-    public sealed record RetainersRead(List<RetainerRow> Retainers, Dictionary<long, List<int>> Gear);
+    /// <summary>The retainers and the items each wears, in the order worn (fleet_retainer_gear_view: retainer, item number,
+    /// high quality).</summary>
+    public sealed record RetainersRead(List<RetainerRow> Retainers, Dictionary<long, List<WornItem>> Gear);
+
+    /// <summary>One item a retainer wears: its number (a high-quality piece as the item itself) and whether it's high quality.</summary>
+    public sealed record WornItem(int ItemId, bool Hq);
 
     /// <summary>One setup of the plugin (PC and account label), from fleet_pcs_view. Problems: what it couldn't see.</summary>
     public sealed record PcRow(string Pc, string Account, string? PluginVersion, DateTime? LastSync, bool? AutoRetainer, bool? AllaganTools,
@@ -179,9 +183,15 @@ namespace XIVFleetCompanion
         public FleetRead<List<RosterRow>> Roster { get; private set; } = new(null, null, null);
         public FleetRead<RetainersRead> Retainers { get; private set; } = new(null, null, null);
         public FleetRead<List<PcRow>> Pcs { get; private set; } = new(null, null, null);
+        /// <summary>The notes above the PCs page's table (PcNotes), read with it.</summary>
+        public FleetRead<PcNotes.Notes> PcNotesRead { get; private set; } = new(null, null, null);
         public FleetRead<RetainerCountsRow> RetainerCounts { get; private set; } = new(null, null, null);
+        /// <summary>Characters synced by more than one setup of the plugin (SharedSync), for the Summary and PCs warning.</summary>
+        public FleetRead<List<SharedSync.Character>> SharedSync { get; private set; } = new(null, null, null);
         public FleetRead<List<FcRow>> Fcs { get; private set; } = new(null, null, null);
         public FleetRead<List<SalvageRow>> Salvage { get; private set; } = new(null, null, null);
+        /// <summary>Salvage brought back (SalvageBroughtBack): read with Salvage.</summary>
+        public FleetRead<BroughtBackRead> BroughtBack { get; private set; } = new(null, null, null);
         public FleetRead<IncomeRead> Income { get; private set; } = new(null, null, null);
         /// <summary>Loot per Voyage's sector rows over the Income window (fleet_voyage_loot_view): read with Income.</summary>
         public FleetRead<List<VoyageLootRow>> Loot { get; private set; } = new(null, null, null);
@@ -225,6 +235,36 @@ namespace XIVFleetCompanion
             this.subGame = subGame;
             this.open = open;
             this.checkIn = checkIn;
+            Extras = new ColumnExtras(RunRead);
+        }
+
+        /// <summary>The extra columns' values (ColumnCatalog) while a table shows some.</summary>
+        public ColumnExtras Extras { get; }
+
+        // One read on a connection of its own.
+        private async Task RunRead(Func<DbConnection, Task> work)
+        {
+            var cs = connectionString() ?? throw new InvalidOperationException("The database isn't set up yet (Settings tab).");
+            DbConnection conn;
+            try
+            {
+                conn = await OpenAsync(cs);
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException(ReachFailure(ex), ex);
+            }
+            await using (conn)
+            {
+                try
+                {
+                    await work(conn);
+                }
+                catch (PostgresException ex)
+                {
+                    throw new InvalidOperationException(ex.MessageText, ex);
+                }
+            }
         }
         private readonly Func<(string Pc, string Account, string Version)>? checkIn;
         private readonly DatabaseKeeper? keeper;
@@ -324,9 +364,12 @@ namespace XIVFleetCompanion
                 Roster = Roster with { Error = notSetUp };
                 Retainers = Retainers with { Error = notSetUp };
                 Pcs = Pcs with { Error = notSetUp };
+                PcNotesRead = PcNotesRead with { Error = notSetUp };
                 RetainerCounts = RetainerCounts with { Error = notSetUp };
+                SharedSync = SharedSync with { Error = notSetUp };
                 Fcs = Fcs with { Error = notSetUp };
                 Salvage = Salvage with { Error = notSetUp };
+                BroughtBack = BroughtBack with { Error = notSetUp };
                 Income = Income with { Error = notSetUp };
                 Loot = Loot with { Error = notSetUp };
                 Ventures = Ventures with { Error = notSetUp };
@@ -363,9 +406,14 @@ namespace XIVFleetCompanion
                     {
                         Supplies = await Read(conn, ReadSupplies, Supplies);
                         Credits = await Read(conn, ReadCredits, Credits);
+                        SharedSync = await Read(conn, XIVFleetCompanion.SharedSync.Read, SharedSync);
                         Summary = await Read(conn, ReadSummary, Summary);
                         // The Summary's salvage total (quick), unless the Salvage page reads it now anyway.
-                        if (!money) Salvage = await Read(conn, ReadSalvage, Salvage);
+                        if (!money)
+                        {
+                            Salvage = await Read(conn, ReadSalvage, Salvage);
+                            BroughtBack = await Read(conn, SalvageBroughtBack.ReadAll, BroughtBack);
+                        }
                         Ventures = await Read(conn, ReadVentures, Ventures);
                         // The low-supply warnings per character, for the held counts' colours (the Characters list's).
                         if (!lists) Roster = await Read(conn, ReadRoster, Roster);
@@ -375,11 +423,13 @@ namespace XIVFleetCompanion
                         Roster = await Read(conn, ReadRoster, Roster);
                         Retainers = await Read(conn, ReadRetainers, Retainers);
                         Pcs = await Read(conn, ReadPcs, Pcs);
+                        PcNotesRead = await Read(conn, PcNotes.Read, PcNotesRead);
                         Fcs = await Read(conn, ReadFcs, Fcs);
                     }
                     if (money)
                     {
                         Salvage = await Read(conn, ReadSalvage, Salvage);
+                        BroughtBack = await Read(conn, SalvageBroughtBack.ReadAll, BroughtBack);
                         Income = await Read(conn, ReadIncome, Income);
                         Loot = await Read(conn, ReadLoot, Loot);
                     }
@@ -402,9 +452,9 @@ namespace XIVFleetCompanion
                 {
                     var text = ReachFailure(ex);
                     if (subs) { Subs = Subs with { Error = text }; Alerts = Alerts with { Error = text }; RetainerCounts = RetainerCounts with { Error = text }; }
-                    if (supplies) { Supplies = Supplies with { Error = text }; Credits = Credits with { Error = text }; Summary = Summary with { Error = text }; Salvage = Salvage with { Error = text }; Ventures = Ventures with { Error = text }; }
-                    if (lists) { Roster = Roster with { Error = text }; Retainers = Retainers with { Error = text }; Pcs = Pcs with { Error = text }; Fcs = Fcs with { Error = text }; }
-                    if (money) { Salvage = Salvage with { Error = text }; Income = Income with { Error = text }; Loot = Loot with { Error = text }; }
+                    if (supplies) { Supplies = Supplies with { Error = text }; Credits = Credits with { Error = text }; Summary = Summary with { Error = text }; Salvage = Salvage with { Error = text }; BroughtBack = BroughtBack with { Error = text }; Ventures = Ventures with { Error = text }; }
+                    if (lists) { Roster = Roster with { Error = text }; Retainers = Retainers with { Error = text }; Pcs = Pcs with { Error = text }; PcNotesRead = PcNotesRead with { Error = text }; Fcs = Fcs with { Error = text }; }
+                    if (money) { Salvage = Salvage with { Error = text }; BroughtBack = BroughtBack with { Error = text }; Income = Income with { Error = text }; Loot = Loot with { Error = text }; }
                     if (parts) { Parts = Parts with { Error = text }; Routes = Routes with { Error = text }; Settings = Settings with { Error = text }; Forecasts = Forecasts with { Error = text }; SubSectors = SubSectors with { Error = text }; }
                     if (market) Market = Market with { Error = text };
                 }
@@ -491,6 +541,8 @@ namespace XIVFleetCompanion
             return false;
         }
         private static DateTime? Time(DbDataReader r, string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : Db.Time(r, i).ToLocalTime(); }
+        /// <summary>A time column by its place, in local time (null when empty).</summary>
+        public static DateTime? TimeAt(DbDataReader r, int i) => r.IsDBNull(i) ? null : Db.Time(r, i).ToLocalTime();
 
         public static async Task<FleetSettings> ReadSettings(DbConnection conn)
         {
@@ -533,7 +585,7 @@ namespace XIVFleetCompanion
 
         public static async Task<CreditsRead> ReadCredits(DbConnection conn)
         {
-            var fcs = (await ReadFcs(conn)).Select(f => new FcCredits.Fc(f.FcId.ToString(CultureInfo.InvariantCulture), f.Name, f.Account, f.Points ?? 0)).ToList();
+            var fcs = (await ReadFcs(conn)).Select(f => new FcCredits.Fc(f.FcId.ToString(CultureInfo.InvariantCulture), f.Name, f.Account, f.Points ?? 0, f.HomeWorld)).ToList();
             var chests = new Dictionary<string, long>();
             await using (var cmd = Db.Cmd("SELECT fc_id, SUM(quantity) AS n FROM companion_fc_inventory_snapshot WHERE item_id = @item GROUP BY fc_id", conn))
             {
@@ -600,19 +652,24 @@ namespace XIVFleetCompanion
                     list.Add(new RetainerRow(Long(r, "retainer_id"), Text(r, "owner_name"), Text(r, "world"), Text(r, "account_label"), Int(r, "sort_index", int.MaxValue),
                         Text(r, "retainer_name"), Int(r, "job"), IntOrNull(r, "level"), LongOrNull(r, "gil"), BoolOrNull(r, "has_venture") == true,
                         Int(r, "venture_id"), Long(r, "venture_ends_at"), Int(r, "hire_order_index", int.MaxValue),
-                        TextOrNull(r, "target_mode"), IntOrNull(r, "target_value"), BoolOrNull(r, "only_crafted") == true, BoolOrNull(r, "items_seen") == true));
+                        TextOrNull(r, "target_mode"), IntOrNull(r, "target_value"), BoolOrNull(r, "only_crafted") == true, BoolOrNull(r, "items_seen") == true,
+                        Long(r, "owner_cid")));
             }
-            var gear = new Dictionary<long, List<int>>();
-            await using (var cmd = Db.Cmd("SELECT retainer_id, item_id FROM fleet_retainer_gear_view", conn))
+            // hq and sorted_slot_index came with app 1.13.8 / plugin 2.7.6's views: without them (an older app's views),
+            // nothing shows as high quality and the items keep the order read.
+            var worn = new List<(long Retainer, int Slot, WornItem Item)>();
+            await using (var cmd = Db.Cmd("SELECT * FROM fleet_retainer_gear_view", conn))
             await using (var r = await cmd.ExecuteReaderAsync())
             {
+                var columns = Enumerable.Range(0, r.FieldCount).Select(r.GetName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var withHq = columns.Contains("hq");
+                var withSlot = columns.Contains("sorted_slot_index");
                 while (await r.ReadAsync())
-                {
-                    var id = Long(r, "retainer_id");
-                    if (!gear.TryGetValue(id, out var items)) gear[id] = items = new List<int>();
-                    items.Add(Int(r, "item_id"));
-                }
+                    worn.Add((Long(r, "retainer_id"), withSlot ? Int(r, "sorted_slot_index") : worn.Count,
+                        new WornItem(Int(r, "item_id"), withHq && BoolOrNull(r, "hq") == true)));
             }
+            var gear = worn.OrderBy(w => w.Retainer).ThenBy(w => w.Slot)
+                .GroupBy(w => w.Retainer).ToDictionary(g => g.Key, g => g.Select(w => w.Item).ToList());
             return new RetainersRead(FleetOrder.Retainers(list), gear);
         }
 
@@ -1478,7 +1535,75 @@ namespace XIVFleetCompanion
 
         /// <summary>One item a retainer wears, from the game's files: its slot (EquipSlotCategory), its equip level and item
         /// level, and whether the retainer's class can wear it (null: unknown).</summary>
-        public sealed record GearPiece(int SlotCategory, int? LevelEquip, int? LevelItem, bool? CanWear);
+        public sealed record GearPiece(int SlotCategory, int? LevelEquip, int? LevelItem, bool? CanWear, string Name = "", bool Hq = false);
+
+        /// <summary>One slot in the Avg ilvl hover, as the app's Retainers tab (ipc/retainers.js gear_slots): "Ring 1", the
+        /// item (null: nothing worn there), its item level, and how it does against the target (OK, Mismatch, Wrong Job,
+        /// Empty; null with no target, or when the game doesn't say).</summary>
+        public sealed record GearSlot(string Label, string? ItemName, int? LevelItem, string? Status);
+
+        /// <summary>A piece of gear the game has, for gear suggestions: its number, name, slot, levels, whether the class
+        /// can wear it and whether some recipe makes it.</summary>
+        public sealed record GearItem(int Id, string Name, int SlotCategory, int LevelEquip, int LevelItem, bool CanWear, bool Crafted);
+
+        private static readonly string[] SlotOrder =
+            { "Weapon", "Off-hand", "Head", "Chest", "Gloves", "Legs", "Feet", "Earrings", "Necklace", "Bracelet", "Ring 1", "Ring 2" };
+
+        /// <summary>How one piece does against a target, as the app's computeGearStatus: Wrong Job when the class can't
+        /// wear it, else OK when its level (equip level in level mode, item level in ilvl mode) is the target, Mismatch when
+        /// not; null with no target, or when the game doesn't say.</summary>
+        public static string? PieceStatus(string? targetMode, int? targetValue, GearPiece p)
+        {
+            if (string.IsNullOrEmpty(targetMode) || targetValue == null || p.CanWear == null) return null;
+            if (p.CanWear == false) return "Wrong Job";
+            var value = targetMode == "level" ? p.LevelEquip : p.LevelItem;
+            if (value == null) return null;
+            return value == targetValue ? "OK" : "Mismatch";
+        }
+
+        /// <summary>
+        /// The Avg ilvl hover's slots, as the app's Retainers tab: each piece worn in order (the two rings named Ring 1 and
+        /// Ring 2 as they come), and with a target set, every slot with nothing in it as Empty (the off-hand only for the
+        /// classes that have one), in the slot order (anything else last).
+        /// </summary>
+        public static List<GearSlot> GearSlots(string abbreviation, string? targetMode, int? targetValue, IReadOnlyList<GearPiece> pieces)
+        {
+            var rings = 0;
+            var slots = pieces.Select(p =>
+            {
+                var label = SlotOf(p.SlotCategory);
+                if (label == "Ring") label = ++rings == 1 ? "Ring 1" : "Ring 2";
+                return new GearSlot(label, $"{p.Name}{(p.Hq ? " (HQ)" : "")}", p.LevelItem, PieceStatus(targetMode, targetValue, p));
+            }).ToList();
+            if (!string.IsNullOrEmpty(targetMode))
+            {
+                var present = slots.Select(x => x.Label).ToHashSet();
+                foreach (var label in SlotOrder)
+                    if (!(label == "Off-hand" && !HasOffHand(abbreviation)) && !present.Contains(label))
+                        slots.Add(new GearSlot(label, null, null, "Empty"));
+            }
+            int Rank(string l) { var i = Array.IndexOf(SlotOrder, l); return i < 0 ? SlotOrder.Length : i; }
+            return slots.Select((x, i) => (x, i)).OrderBy(t => Rank(t.x.Label)).ThenBy(t => t.i).Select(t => t.x).ToList();
+        }
+
+        /// <summary>Whether a slot gets gear suggestions, as the app: Mismatch or Empty, with a target set.</summary>
+        public static bool CanSuggest(GearSlot slot, string? targetMode, int? targetValue) =>
+            (slot.Status == "Mismatch" || slot.Status == "Empty") && !string.IsNullOrEmpty(targetMode) && targetValue != null;
+
+        /// <summary>
+        /// Gear suggestions for a slot, as the app's get-gear-suggestions: pieces for that slot the class can wear, at or
+        /// under the target (equip level in level mode, item level in ilvl mode), only ones a recipe makes when "only
+        /// crafted gear counts", highest first (ties: the higher other level first), ten at most.
+        /// </summary>
+        public static List<GearItem> GearSuggestions(IEnumerable<GearItem> items, string? targetMode, int? targetValue, bool onlyCrafted, string slotLabel)
+        {
+            if (string.IsNullOrEmpty(targetMode) || targetValue == null) return new List<GearItem>();
+            var label = slotLabel is "Ring 1" or "Ring 2" ? "Ring" : slotLabel;
+            int Main(GearItem i) => targetMode == "level" ? i.LevelEquip : i.LevelItem;
+            int Other(GearItem i) => targetMode == "level" ? i.LevelItem : i.LevelEquip;
+            return items.Where(i => i.CanWear && SlotOf(i.SlotCategory) == label && label != "Other" && Main(i) <= targetValue && (!onlyCrafted || i.Crafted))
+                .OrderByDescending(Main).ThenByDescending(Other).ThenBy(i => i.Id).Take(10).ToList();
+        }
 
         // The slots a retainer's gear target checks, by EquipSlotCategory, as the app's Retainers tab (ipc/retainers.js).
         private static string SlotOf(int category) => category switch

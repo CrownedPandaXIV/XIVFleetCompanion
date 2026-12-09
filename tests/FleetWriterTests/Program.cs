@@ -193,6 +193,30 @@ internal static partial class Program
         await Exec(conn, "DROP TABLE fleet_market_settings_view, fleet_market_accounts_view, fleet_market_listings_view");
     }
 
+    // Salvage brought back: the app's answers for made-up voyages (its tests/salvage-brought-back-fixture.js).
+    private static void SalvageBroughtBackAgainstTheApp()
+    {
+        var file = System.IO.Path.Combine(AppContext.BaseDirectory, "salvage-brought-back-fixture.json");
+        using var doc = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(file));
+        static string Part(string? label, double gil, long pieces, int voyages) => $"{label ?? "-"}:{gil.ToString(System.Globalization.CultureInfo.InvariantCulture)}/{pieces}/{voyages}";
+        foreach (var c in doc.RootElement.GetProperty("cases").EnumerateArray())
+        {
+            var voyages = c.GetProperty("voyages").EnumerateArray().Select(v => (
+                At: DateTime.Parse(v.GetProperty("returned_at").GetString()!, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal),
+                Pieces: v.GetProperty("salvage_pieces").GetInt64(), Gil: v.GetProperty("gil").GetDouble(),
+                Account: v.GetProperty("account").ValueKind == System.Text.Json.JsonValueKind.Null ? null : v.GetProperty("account").GetString())).ToList();
+            var mine = SalvageBroughtBack.Work(voyages);
+            var e = c.GetProperty("expected");
+            string Show(BroughtBack? b) => b == null ? "none" : string.Join(" | ", new[] { $"{new DateTimeOffset(b.Since).ToUnixTimeMilliseconds()} {Part(null, b.Gil, b.Pieces, b.Voyages)}" }
+                .Concat(b.Months.Select(m => $"{m.Key} " + Part(m.Label, m.Gil, m.Pieces, m.Voyages))).Concat(b.Accounts.Select(a => Part(a.Label, a.Gil, a.Pieces, a.Voyages))).Append(b.MonthsText));
+            var app = e.ValueKind == System.Text.Json.JsonValueKind.Null ? "none" : string.Join(" | ", new[] { $"{e.GetProperty("since").GetInt64()} {Part(null, e.GetProperty("gil").GetDouble(), e.GetProperty("pieces").GetInt64(), e.GetProperty("voyages").GetInt32())}" }
+                .Concat(e.GetProperty("months").EnumerateArray().Select(m => $"{m.GetProperty("key").GetString()} " + Part(m.GetProperty("label").GetString(), m.GetProperty("gil").GetDouble(), m.GetProperty("pieces").GetInt64(), m.GetProperty("voyages").GetInt32())))
+                .Concat(e.GetProperty("accounts").EnumerateArray().Select(a => Part(a.GetProperty("label").ValueKind == System.Text.Json.JsonValueKind.Null ? null : a.GetProperty("label").GetString(), a.GetProperty("gil").GetDouble(), a.GetProperty("pieces").GetInt64(), a.GetProperty("voyages").GetInt32())))
+                .Append(e.GetProperty("hover").GetString()));
+            Check(Show(mine) == app, $"salvage brought back as the app's ({c.GetProperty("name").GetString()})" + (Show(mine) == app ? "" : $": {Show(mine)} vs {app}"));
+        }
+    }
+
     private static async Task MarketAgainstTheApp()
     {
         var file = System.IO.Path.Combine(AppContext.BaseDirectory, "market-fixture.json");
@@ -753,6 +777,9 @@ internal static partial class Program
             Check(readerRow.LastSync == null && readerRow.LastRead is { } seen && Math.Abs((DateTime.Now - seen).TotalMinutes) < 1 && readerRow.PluginVersion == "2.0.0.40"
                   && synced.PluginVersion == "2.0.0.40" && synced.LastRead != null,
                 $"PCs: the check-in is read back as when it last read: {readerRow}");
+            var notes = await PcNotes.Read(db);
+            Check(notes.Moved == null && notes.Skips.All(x => x.Name.Length > 0) && notes.Unreported.All(a => a.Account != "A"),
+                $"PCs notes: read from the database ({notes.Unreported.Count} unreported, {notes.Skips.Count} not synced anywhere)");
             var login = await new NpgsqlCommand("SELECT db_user FROM companion_pc_status WHERE pc_name = 'READER'", db).ExecuteScalarAsync();
             Check(login is string { Length: > 0 }, "PCs: the check-in records the login it uses, for a move's checks");
             await Exec(db, "DROP VIEW fleet_pcs_view; ALTER TABLE companion_pc_status DROP COLUMN last_read_at");
@@ -1910,7 +1937,7 @@ internal static partial class Program
                 var craft = PartsPlanner.ToCraft(plan);
                 Check(ready.Count == 8 && ready.Count(x => !x.Sub.IsNew) == 3 && ready[0].Sub.Character == "Bex"
                       && PartsPlanner.ReadyText(ready) == "3 subs are ready for new parts, 5 new subs to build" && ready.Where(x => x.Sub.IsNew).All(x => x.Parts.Count == 4)
-                      && craft.Sum(x => x.Count) == plan.Count(n => n.ToCraft)
+                      && craft.Sum(x => x.Count + x.Ahead) == plan.Count(n => n.ToCraft)
                       && craft.Select(x => x.Slot).Distinct().SequenceEqual(new[] { "Hull", "Stern", "Bow", "Bridge" }),
                     "batch 4: subs ready for new parts and new subs to build (in Roster order, counted apart) and the parts still to craft by slot: "
                     + string.Join(", ", ready.Select(x => $"{x.Sub.Character} {x.Sub.SubName}")) + " / " + string.Join(", ", craft.Select(x => $"{x.Slot} {x.Needed} {x.Count}")));
@@ -2475,6 +2502,24 @@ internal static partial class Program
             await Same("Roster", FleetReader.ReadRoster);
             await Same("Retainers", FleetReader.ReadRetainers);
             await Same("PCs", FleetReader.ReadPcs);
+            await Same("PCs page notes", PcNotes.Read);
+            foreach (var subject in new[] { ColumnCatalog.Subject.Character, ColumnCatalog.Subject.Fc })
+            foreach (var extraSubject in new[] { ColumnCatalog.Subject.Character, ColumnCatalog.Subject.Fc })
+                await Same($"extra columns ({extraSubject})", async c =>
+                    (await ColumnCatalog.Read(c, extraSubject, ColumnCatalog.For(extraSubject).Select(e => e.Key))).OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                        .Select(kv => new { Id = kv.Key, Values = new SortedDictionary<string, object?>(kv.Value, StringComparer.Ordinal) }).ToList());
+            {
+                // The values as the app's column catalog reads them: totals, the house, a rank stored as text, the FC chest.
+                var people = await ColumnCatalog.Read(left, ColumnCatalog.Subject.Character, ColumnCatalog.CharacterColumns.Select(e => e.Key));
+                var fcs = await ColumnCatalog.Read(left, ColumnCatalog.Subject.Fc, ColumnCatalog.FcColumns.Select(e => e.Key));
+                var one = people["18014498578000001"];
+                var big = fcs[bigFc.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+                Check(people.Count == 3 && (string?)one["x_house"] == "Mist W7 P28" && (double?)one["x_subs_built"] == 2 && (double?)one["x_retainer_gil"] == 7000
+                      && (double?)one["x_fc_chest_ceruleum"] == 500 && (double?)one["x_fc_rank"] == 8 && people["18014498578000002"]["x_subs_built"] is 0d
+                      && fcs.Count == 2 && (double?)big["x_members_tracked"] == 1 && (double?)big["x_chest_ceruleum"] == 500 && (string?)big["x_account"] == "acct1"
+                      && big["x_fc_founded"] is DateTime founded && founded == new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc) && fcs["77"]["x_chest_ceruleum"] == null,
+                    $"{label}: the extra columns read as the app's ({ColumnCatalog.Format(one["x_house"])}, {ColumnCatalog.Format(big["x_members_gil"])})");
+            }
             await Same("retainer counts", FleetReader.ReadRetainerCounts);
             await Same("Free Companies", FleetReader.ReadFcs);
             await Same("Inventory", c => FleetReader.ReadHoldings(c, "true"));
@@ -2490,6 +2535,13 @@ internal static partial class Program
             await Same("Parts", async c => (await FleetReader.ReadParts(c)).Needs);
             await Same("Parts' inputs", FleetReader.ReadPartsInputs, unordered: true);
             await Same("Salvage", FleetReader.ReadSalvage);
+            await Same("salvage brought back", SalvageBroughtBack.ReadAll);
+            {
+                // Two voyages: 3 + 1 + 2 pieces (24,000 + 9,000 + 57,000 gil, the HQ pair counted as normal) and 1 (8,000).
+                var back = (await SalvageBroughtBack.ReadAll(left)).Value;
+                Check(back != null && back.Gil == 98000 && back.Pieces == 7 && back.Voyages == 2 && back.Accounts.Sum(a => a.Gil) == 98000 && back.Months.Sum(m => m.Voyages) == 2,
+                    $"{label}: salvage brought back over every voyage, at the fixed prices ({back?.Line}; {back?.AccountsLine})");
+            }
             await Same("Income", FleetReader.ReadIncome, unordered: true);
             await Same("venture income", FleetReader.ReadVentures, unordered: true);
             await Same("items held", FleetReader.ReadHeldItems, unordered: true);
@@ -2817,7 +2869,7 @@ internal static partial class Program
         Check(retainers.Retainers.Count == 2 && seen.Name == "Seen" && seen.Job == 18 && seen.VentureId == 395 && seen.VentureEndsAt == 1800000000
               && seen.TargetMode == "ilvl" && seen.TargetValue == 690 && seen.OnlyCrafted && seen.ItemsSeen
               && retainers.Retainers[1].Owner == "" && retainers.Retainers[1].Gil == null && !retainers.Retainers[1].HasVenture && retainers.Retainers[1].Level == null
-              && retainers.Gear.Count == 1 && retainers.Gear[10].SequenceEqual(new[] { 40000, 40001 }),
+              && retainers.Gear.Count == 1 && retainers.Gear[10].Select(i => i.ItemId).SequenceEqual(new[] { 40000, 40001 }) && retainers.Gear[10].All(i => !i.Hq),
             "rest of the tabs: the retainers and what they wear read: " + string.Join(" | ", retainers.Retainers));
         var pcs = await FleetReader.ReadPcs(conn);
         Check(pcs.Count == 2 && pcs[0].Pc == "LAPTOP" && pcs[0].Problems.Count == 0 && pcs[0].AutoRetainer == null
@@ -2836,6 +2888,13 @@ internal static partial class Program
             "rest of the tabs: a game's characters read as the app's PCs page");
         Check(FleetReader.CompareVersions("2.0.0.9", "2.0.0.10") < 0 && FleetReader.CompareVersions("2.0.0", "2.0.0.0") == 0 && FleetReader.CompareVersions(null, "0.1") < 0,
             "rest of the tabs: plugin versions compare part by part");
+        // With the views' hq and sorted_slot_index (app 1.13.8, plugin 2.7.6): high quality read, worn order kept.
+        await Exec(conn, @"DROP VIEW fleet_retainer_gear_view;
+            CREATE VIEW fleet_retainer_gear_view AS SELECT * FROM (VALUES (10::numeric, 40001::int, true, 5::int), (10::numeric, 40000::int, false, 2::int))
+              AS t(retainer_id, item_id, hq, sorted_slot_index);");
+        var withHq = (await FleetReader.ReadRetainers(conn)).Gear[10];
+        Check(withHq.Select(i => i.ItemId).SequenceEqual(new[] { 40000, 40001 }) && !withHq[0].Hq && withHq[1].Hq,
+            "rest of the tabs: what retainers wear read in the order worn, high quality marked: " + string.Join(",", withHq));
         await Exec(conn, "DROP VIEW fleet_roster_view, fleet_retainers_view, fleet_retainer_gear_view, fleet_pcs_view");
 
         // The app's orders: the Roster's (saved place, none last, then name) and the Retainers tab's (owner's place, owner,
@@ -2987,6 +3046,36 @@ internal static partial class Program
               && FleetReader.GearCheck("PLD", "level", 90, fullSet) == "short"
               && FleetReader.GearCheck("WHM", "level", 90, fullSet.Select((piece, index) => index == 2 ? piece with { CanWear = false } : piece).ToList()) == "short",
             "retainers: gear meets its target when every slot is at it and for the class (a shield only for those with one), short otherwise, none without a target");
+        // The Avg ilvl hover's slots, as the app's ipc/retainers.js: worn order with Ring 1 / Ring 2, "(HQ)", each piece's
+        // status, Empty for the slots with nothing (the off-hand only for the classes with one), slot order, Other last.
+        var wornPieces = new List<FleetReader.GearPiece>
+        {
+            new(12, 90, 600, true, "Ring A"), new(3, 90, 610, true, "Hat", true), new(0, null, null, null, "Item 77"),
+            new(12, 80, 610, true, "Ring B"), new(13, 90, 610, false, "Axe"),
+        };
+        var slotsWhm = FleetReader.GearSlots("WHM", "level", 90, wornPieces);
+        Check(string.Join(",", slotsWhm.Select(x => $"{x.Label}:{x.ItemName ?? "-"}:{x.Status ?? "-"}"))
+              == "Weapon:Axe:Wrong Job,Head:Hat (HQ):OK,Chest:-:Empty,Gloves:-:Empty,Legs:-:Empty,Feet:-:Empty,Earrings:-:Empty,Necklace:-:Empty,Bracelet:-:Empty,Ring 1:Ring A:OK,Ring 2:Ring B:Mismatch,Other:Item 77:-",
+            "retainers: the Avg ilvl hover's slots as the app's: " + string.Join(",", slotsWhm.Select(x => $"{x.Label}:{x.ItemName}:{x.Status}")));
+        Check(FleetReader.GearSlots("PLD", "ilvl", 610, wornPieces).Any(x => x.Label == "Off-hand" && x.Status == "Empty")
+              && FleetReader.GearSlots("PLD", "ilvl", 610, wornPieces).Single(x => x.Label == "Ring 1").Status == "Mismatch"
+              && FleetReader.GearSlots("WHM", null, null, wornPieces).Count == 5 && FleetReader.GearSlots("WHM", null, null, wornPieces).All(x => x.Status == null),
+            "retainers: an empty off-hand only for classes with one, ilvl mode by item level, no target: only what's worn, no status");
+        Check(FleetReader.CanSuggest(slotsWhm[1] with { Status = "Mismatch" }, "level", 90) && FleetReader.CanSuggest(slotsWhm[2], "level", 90)
+              && !FleetReader.CanSuggest(slotsWhm[0], "level", 90) && !FleetReader.CanSuggest(slotsWhm[1], "level", 90) && !FleetReader.CanSuggest(slotsWhm[2], null, null),
+            "retainers: suggestions for Mismatch and Empty slots with a target, not for Wrong Job or OK");
+        var gearItems = new List<FleetReader.GearItem>
+        {
+            new(1, "Hat 90a", 3, 90, 600, true, false), new(2, "Hat 90b", 3, 90, 640, true, true), new(3, "Hat 95", 3, 95, 660, true, true),
+            new(4, "Hat 80", 3, 80, 500, true, true), new(5, "Robe hat", 3, 90, 650, false, true), new(6, "Ring", 12, 90, 640, true, true),
+        };
+        Check(string.Join(",", FleetReader.GearSuggestions(gearItems, "level", 90, false, "Head").Select(g => g.Id)) == "2,1,4"
+              && string.Join(",", FleetReader.GearSuggestions(gearItems, "level", 90, true, "Head").Select(g => g.Id)) == "2,4"
+              && string.Join(",", FleetReader.GearSuggestions(gearItems, "ilvl", 650, false, "Head").Select(g => g.Id)) == "2,1,4"
+              && string.Join(",", FleetReader.GearSuggestions(gearItems, "level", 90, false, "Ring 2").Select(g => g.Id)) == "6"
+              && FleetReader.GearSuggestions(gearItems, null, null, false, "Head").Count == 0
+              && FleetReader.GearSuggestions(Enumerable.Range(1, 30).Select(i => new FleetReader.GearItem(i, $"H{i}", 3, i, i, true, false)), "level", 90, false, "Head").Count == 10,
+            "retainers: gear suggestions as the app's: for the slot and class, at or under the target, highest first (ties by the other level), crafted only when asked, ten at most");
         var noonToday = new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Local);
         var laterToday = new DateTimeOffset(noonToday.AddHours(3)).ToUnixTimeSeconds();
         var tomorrowAt = new DateTimeOffset(noonToday.AddDays(1)).ToUnixTimeSeconds();
@@ -2997,6 +3086,7 @@ internal static partial class Program
         PartsAgainstTheApp();
         await PartsReadFromTheDatabase(conn);
         await MarketAgainstTheApp();
+        SalvageBroughtBackAgainstTheApp();
         MemoChecks();
         FcCreditChecks();
         SubCalculatorChecks();
@@ -3114,6 +3204,48 @@ internal static partial class Program
         changeLog = await Rows(conn, "SELECT cid, field, old_value, new_value FROM companion_character_changes WHERE changed_at > now() - interval '1 minute' ORDER BY cid, field");
         Check(Show(changeLog) == "18014498578000002,fc_id,null,9000002 / 18014498578000002,name,Bex,Bex Renamed",
             "a rename and a new Free Company are logged; gil changes and new characters are not: " + Show(changeLog));
+
+        // Characters synced by more than one game (SharedSync, as the app's characters/shared-sync.js): a label that goes
+        // back to one it had. Cal is synced by "Alt", then "Main", then "Alt" again.
+        var noneShared = await SharedSync.Read(conn);
+        foreach (var label in new[] { "Main", "Alt" })
+            await FleetWriter.WriteCurrentCharactersAsync(conn, new[] { new FleetWriter.CharacterSnapshot { Cid = 18014498578000003, Name = "Cal", World = "Cuchulainn", AccountLabel = label } });
+        var shared = await SharedSync.Read(conn);
+        Check(noneShared.Count == 0 && shared.Count == 1 && shared[0].Cid == "18014498578000003" && string.Join(",", shared[0].Labels) == "Alt,Main" && shared[0].Switches == 2,
+            "a character whose account label goes back to one it had is found as synced by two games: " + string.Join(" | ", shared.Select(x => $"{x.Cid}:{string.Join(",", x.Labels)}:{x.Switches}")));
+        {
+            SharedSync.Change Ch(string cid, int day, string? from, string? to) => new(cid, new DateTime(2026, 11, day, 12, 0, 0, DateTimeKind.Utc), from, to);
+            var found = SharedSync.SharedCharacters(new[] { Ch("1", 3, "Account 2", "Account R"), Ch("1", 2, "Account R", "Account 2"), Ch("1", 4, "Account R", "Account 2") });
+            Check(found.Count == 1 && string.Join(",", found[0].Labels) == "Account R,Account 2" && found[0].Switches == 3 && found[0].Last.Day == 4,
+                "shared sync: a label that keeps going back is two setups overwriting each other (as the app's test)");
+            Check(SharedSync.SharedCharacters(new[] { Ch("2", 1, "Main", "Account 1") }).Count == 0
+                  && SharedSync.SharedCharacters(new[] { Ch("3", 1, "Main", "Account1"), Ch("3", 2, "Account1", "Account 1") }).Count == 0
+                  && SharedSync.SharedCharacters(Array.Empty<SharedSync.Change>()).Count == 0,
+                "shared sync: a label renamed once, or renamed again to a new name, is not");
+            var unlabelled = SharedSync.SharedCharacters(new[] { Ch("4", 1, null, "Account 1"), Ch("4", 2, "Account 1", ""), Ch("4", 3, "", "Account 1") });
+            Check(unlabelled.Count == 1 && string.Join("|", unlabelled[0].Labels) == "|Account 1", "shared sync: the unlabelled start counts too");
+            var order = SharedSync.SharedCharacters(new[] { Ch("5", 1, "A", "B"), Ch("5", 2, "B", "A"), Ch("6", 3, "A", "C"), Ch("6", 4, "C", "A"), Ch("7", 5, "A", "B") });
+            Check(string.Join(",", order.Select(x => x.Cid)) == "6,5", "shared sync: each character on its own, the most recent first");
+        }
+        {
+            // The PCs page's notes, as the app's (characters/owner-skips.js, ipc/details.js get-pcs).
+            var now = new DateTime(2026, 12, 8, 12, 0, 0);
+            PcRow Pc(string pc, string label, DateTime? sync, DateTime? read = null) =>
+                new(pc, label, "2.7.6", sync, null, null, null, null, null, null, null, null, new List<string>(), null, null, null, read);
+            var setups = new[] { Pc("DESKTOP", "Main", now.AddMinutes(-10)), Pc("LAPTOP", "Alt", now.AddDays(-3)) };
+            var skips = PcNotes.OwnerSkips(new[]
+            {
+                new PcNotes.CharacterLogin("1", "Bex", "Maduin", now.AddHours(-5), "DESKTOP", "Main"),      // its game syncs without it
+                new PcNotes.CharacterLogin("2", "Ann", "Maduin", now.AddMinutes(-12), "DESKTOP", "Main"),   // synced with it
+                new PcNotes.CharacterLogin("3", "Cal", "Maduin", now.AddDays(-5), "LAPTOP", "Alt"),         // its game isn't syncing
+                new PcNotes.CharacterLogin("4", "Dee", "Maduin", now.AddDays(-5), null, null),             // no login known
+            }, setups, now);
+            Check(skips.Count == 1 && skips[0].Name == "Bex" && skips[0].Pc == "DESKTOP" && skips[0].Label == "Main",
+                "PCs notes: a character whose game syncs without it is not synced by any game (as the app's): " + string.Join(", ", skips.Select(x => x.Name)));
+            var waiting = PcNotes.WaitingSince(new[] { Pc("DESKTOP", "Main", now.AddMinutes(-10)), Pc("LAPTOP", "", now.AddDays(-2), now.AddDays(-2)), Pc("OLD", "Alt", null, now.AddMinutes(-5)) },
+                now.AddHours(-1));
+            Check(string.Join(", ", waiting) == "LAPTOP", "PCs notes: the games not heard from since the database moved here (a read counts too): " + string.Join(", ", waiting));
+        }
 
         // Inventory: per source (bags, each retainer), gear sets kept as int arrays.
         const ulong owner = 18014498578000001;

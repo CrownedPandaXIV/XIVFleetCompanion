@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Lumina.Excel.Sheets;
 
 namespace XIVFleetCompanion
@@ -249,7 +250,39 @@ namespace XIVFleetCompanion
                 GearInfos[itemId] = info;
             }
             if (info is not { } i) return null;
-            return new FleetReader.GearPiece(i.Slot, i.LevelEquip, i.LevelItem, CanWear(i.Category, abbreviation));
+            return new FleetReader.GearPiece(i.Slot, i.LevelEquip, i.LevelItem, CanWear(i.Category, abbreviation), Item(itemId));
+        }
+
+        /// <summary>A worn item for the Avg ilvl hover: as Gear, with "(HQ)" when high quality; one the game doesn't know
+        /// as "Item 12345" with no levels, as the app.</summary>
+        public static FleetReader.GearPiece Worn(WornItem worn, string abbreviation)
+        {
+            var piece = Gear(worn.ItemId, abbreviation) ?? new FleetReader.GearPiece(0, null, null, null);
+            return piece with { Name = piece.Name.Length > 0 ? piece.Name : $"Item {worn.ItemId}", Hq = worn.Hq };
+        }
+
+        private static List<(int Id, string Name, int Slot, int LevelEquip, int LevelItem, uint Category)>? allGear;
+        private static HashSet<int>? craftedItems;
+        private static readonly Dictionary<string, List<FleetReader.GearItem>> GearFor = new();
+
+        /// <summary>Every piece of gear the game has, for a class, as FleetReader.GearSuggestions takes it (worked out once
+        /// per class).</summary>
+        public static List<FleetReader.GearItem> GearItems(string abbreviation)
+        {
+            if (GearFor.TryGetValue(abbreviation, out var known)) return known;
+            var list = new List<FleetReader.GearItem>();
+            try
+            {
+                allGear ??= Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>()
+                    .Where(r => r.EquipSlotCategory.RowId > 0)
+                    .Select(r => ((int)r.RowId, r.Name.ExtractText(), (int)r.EquipSlotCategory.RowId, (int)r.LevelEquip, (int)r.LevelItem.RowId, r.ClassJobCategory.RowId))
+                    .ToList();
+                craftedItems ??= Plugin.DataManager.GetExcelSheet<Recipe>().Select(r => (int)r.ItemResult.RowId).ToHashSet();
+                foreach (var g in allGear)
+                    list.Add(new FleetReader.GearItem(g.Id, g.Name, g.Slot, g.LevelEquip, g.LevelItem, CanWear(g.Category, abbreviation) == true, craftedItems.Contains(g.Id)));
+            }
+            catch (Exception ex) { Plugin.Log.Debug($"Fleet Companion: gear for {abbreviation} — {ex.Message}"); }
+            return GearFor[abbreviation] = list;
         }
 
         // Whether a class can wear an item of a ClassJobCategory: the sheet has a yes/no for each class, named by its

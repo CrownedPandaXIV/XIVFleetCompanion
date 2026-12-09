@@ -159,11 +159,13 @@ public partial class MainWindow
         var ids = inventoryFcs.ToArray();
         var key = "fcs:" + Ids(ids);
         reader.ReadHoldingsIfDue(key, "kind = 'fc' AND container BETWEEN 20000 AND 20004", "fc_id", ids.Cast<object>().ToList());
-        DrawHoldings(key, FcInventoryTable, fcHoldingsShown, rows => rows.OrderBy(h => h.Who).ThenBy(h => h.Container).ThenBy(h => ItemName(h.ItemId, h.Hq)).ToList());
+        DrawHoldings(key, FcInventoryTable, fcHoldingsShown, rows => rows.OrderBy(h => h.Who).ThenBy(h => h.Container).ThenBy(h => ItemName(h.ItemId, h.Hq)).ToList(),
+            " The chest may be empty, or Allagan Tools hasn't seen it yet: it only knows a Free Company chest once it has been opened in the game.");
     }
 
     // What the Inventory page read for key, or why not yet.
-    private void DrawHoldings(string key, FleetTable<HoldingRow> table, Memo<List<HoldingRow>> shown, Func<IEnumerable<HoldingRow>, List<HoldingRow>> order)
+    // emptyNote: said after "Nothing held." (the FC chests: why one may be empty, as the app).
+    private void DrawHoldings(string key, FleetTable<HoldingRow> table, Memo<List<HoldingRow>> shown, Func<IEnumerable<HoldingRow>, List<HoldingRow>> order, string emptyNote = "")
     {
         if (reader.HoldingsKey != key || reader.Holdings.Data == null)
         {
@@ -175,7 +177,7 @@ public partial class MainWindow
         var data = reader.Holdings.Data;
         var list = shown.Get(() => order(data.Where(h => Matches(inventoryFilter, ItemName(h.ItemId, h.Hq), h.Who, h.Place))),
             data, inventoryFilter, plugin.Configuration.HideEquippedGear);
-        if (list.Count == 0) { Ui.Text(inventoryFilter.Length > 0 ? "Nothing matches." : "Nothing held."); return; }
+        if (list.Count == 0) { Ui.Wrapped(inventoryFilter.Length > 0 ? "Nothing matches." : "Nothing held." + emptyNote); return; }
         table.Draw(list);
     }
 
@@ -189,7 +191,7 @@ public partial class MainWindow
         var read = reader.ItemTotals.Data;
         if (read == null) return;
         var hide = plugin.Configuration.HideEquippedGear;
-        FleetTotalsTable.Draw(fleetTotalsShown.Get(() =>
+        var totalsShown = fleetTotalsShown.Get(() =>
         {
             var totals = read;
             // Hiding equipped gear counts only what isn't being worn; an item that is only worn drops out.
@@ -197,7 +199,9 @@ public partial class MainWindow
             // The most held first, as the app.
             return totals.Where(t => Matches(inventoryFilter, ItemName(t.ItemId, t.Hq)))
                 .OrderByDescending(t => t.Total).ThenBy(t => ItemName(t.ItemId, t.Hq)).ToList();
-        }, read, inventoryFilter, hide));
+        }, read, inventoryFilter, hide);
+        if (totalsShown.Count == 0) { Ui.Text(inventoryFilter.Length > 0 ? "Nothing matches." : "Nothing held."); return; }
+        FleetTotalsTable.Draw(totalsShown);
     }
 
     private const int WhereIsItLimit = 50;

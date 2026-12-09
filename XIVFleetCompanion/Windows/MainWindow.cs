@@ -7,6 +7,7 @@ using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using Lumina.Excel.Sheets;
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -117,6 +118,7 @@ public partial class MainWindow : Window, IDisposable
         ImGui.SameLine();
         TableExportUi.Draw();
         TableExportUi.Page = PageNames.TryGetValue(shown, out var pageName) ? pageName : "";
+        TableExportUi.Heading = "";
         using var page = ImRaii.Child("##page", Vector2.Zero, false);
         if (!page.Success) return;
         if (NeedsStoreChoice)
@@ -227,14 +229,15 @@ public partial class MainWindow : Window, IDisposable
         var venturesDone = reader.RetainerCounts.Data?.VenturesDone ?? 0;
         var housesAtRisk = alerts?.Count(a => a.Kind == "house") ?? 0;
         var setupsToCheck = alerts?.Count(a => a.Kind == "autoretainer") ?? 0;
-        var readyList = SubsReadyNow();
-        var readyForParts = readyList.Count;
-        attention += readyForParts;
-
         // What do you run? (Settings): pages for what isn't run are left out, as in the app.
         var uses = reader.Settings.Data;
         var subsOn = uses?.UsesSubs ?? true;
         var retainersOn = uses?.UsesRetainers ?? true;
+        // As the Summary: the subs only when they are run, and characters no longer synced left out of the ready list.
+        if (!subsOn) attention -= back;
+        var readyList = subsOn ? SubsReadyNow().Where(r => RosterOf(r.Sub.Cid)?.BehindMinutes == null).ToList() : new();
+        var readyForParts = readyList.Count;
+        attention += readyForParts;
         if (!PageUsed(shown, subsOn, retainersOn)) shown = Tab.Summary;
 
         foreach (var group in Groups)
@@ -551,6 +554,7 @@ public partial class MainWindow : Window, IDisposable
         ImGui.Spacing();
         Tinted(headingColor, text);
         ImGui.Separator();
+        TableExportUi.Heading = text;
     }
 
     // "Label: 1,234 gil" with the amount in gil's gold (plain in a look without one).
@@ -584,6 +588,8 @@ public partial class MainWindow : Window, IDisposable
         ImGui.Spacing();
         Runs(runs.Select(r => (r.Text, r.Color ?? headingColor)).ToArray());
         ImGui.Separator();
+        // Named by its first piece, as the app's heading text before any span ("Loot per Voyage: 1,234 gil a day" -> "Loot per Voyage").
+        TableExportUi.Heading = runs.Length > 0 ? runs[0].Text.Trim().TrimEnd(':').Trim() : "";
     }
 
     // When it was read, and why the last read failed (the last good numbers stay shown).
@@ -595,7 +601,7 @@ public partial class MainWindow : Window, IDisposable
                 Ui.Wrapped(read.Error);
         }
         if (read.At.HasValue)
-            Colored(Dim, $"Updated {FleetReader.Ago(read.At.Value, DateTime.Now)} (every {(every.TotalMinutes >= 1 ? $"{every.TotalMinutes:0} minutes" : $"{every.TotalSeconds:0} seconds")}).");
+            Colored(Dim, $"Updated {FleetReader.Ago(read.At.Value, DateTime.Now)} (every {(every.TotalMinutes == 1 ? "minute" : every.TotalMinutes > 1 ? $"{every.TotalMinutes:0} minutes" : $"{every.TotalSeconds:0} seconds")}).");
     }
 
     private void RefreshButton()
@@ -630,19 +636,25 @@ public partial class MainWindow : Window, IDisposable
 
     private void DrawSummary()
     {
-        reader.ReadIfDue();
+        reader.ReadIfDue(withLists: true); // the Free Companies, characters and retainers for the tables below
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         RefreshButton();
         // When each part was read, on one line (each on hover), and anything that couldn't be read.
         ImGui.SameLine();
         SummaryReadLine();
+        SharedSyncWarning();
+
+        // Only what the player runs (Settings → What do you run?), as the app's Summary.
+        var subsOn = reader.Settings.Data?.UsesSubs ?? true;
+        var retainersOn = reader.Settings.Data?.UsesRetainers ?? true;
 
         // What needs you, worst first: subs back and waiting (counted live), then the database's alerts.
-        Heading("Needs attention");
-        var back = FleetReader.SubsBack(reader.Subs.Data, now);
+        Heading("Needs Attention");
+        var back = subsOn ? FleetReader.SubsBack(reader.Subs.Data, now) : 0;
         var alerts = reader.Alerts.Data;
         if (back > 0) Colored(Green, $"{back} sub{(back == 1 ? " is" : "s are")} back and waiting to be collected (Subs page)");
-        var ready = SubsReadyNow();
+        // Characters no longer synced keep their old subs; they are left out here, as in the alerts (as the app's).
+        var ready = subsOn ? SubsReadyNow().Where(r => RosterOf(r.Sub.Cid)?.BehindMinutes == null).ToList() : new();
         if (ready.Count > 0) Colored(Green, $"{PartsPlanner.ReadyText(ready)} (Parts page)");
         if (alerts != null)
         {
@@ -654,11 +666,9 @@ public partial class MainWindow : Window, IDisposable
             if (back == 0 && ready.Count == 0 && alerts.Count == 0) Colored(Green, "Nothing needs you right now.");
         }
         else if (reader.Alerts.Error == null) Colored(Dim, "Reading...");
+        if (!subsOn) SummaryWarningsLine(false);
 
-        // Subs, Retainers and Supplies side by side: the main number large, the rest beneath it.
-        // Only what the player runs (Settings → What do you run?), as the app's Summary.
-        var subsOn = reader.Settings.Data?.UsesSubs ?? true;
-        var retainersOn = reader.Settings.Data?.UsesRetainers ?? true;
+        // Subs, Retainers and Supplies side by side: the main number large, the rest beneath it, then buttons to the pages.
         ImGui.Spacing();
         using (var boxes = Ui.Table("##summaryBoxes", (subsOn ? 2 : 0) + (retainersOn ? 1 : 0), ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.PadOuterX))
         {
@@ -672,7 +682,7 @@ public partial class MainWindow : Window, IDisposable
                 if (retainersOn)
                 {
                     Ui.NextColumn();
-                    SummaryRetainersBox();
+                    SummaryRetainersBox(now);
                 }
                 if (subsOn)
                 {
@@ -681,54 +691,111 @@ public partial class MainWindow : Window, IDisposable
                 }
             }
         }
-        if (!subsOn)
-        {
-            DrawTrendTiles();
-            return;
-        }
 
-        // As the app's Summary: the subs ready for new parts, one part to a line.
-        var partsData = reader.Parts.Data;
-        var craft = partsData?.Needs.Count(n => n.ToCraft) ?? 0;
-        HeadingRuns(T("Subs ready for new parts"), T(craft > 0 ? $"  ·  {craft} part{(craft == 1 ? "" : "s")} to craft" : "", Amber));
-        if (partsData == null) Colored(Dim, reader.Parts.Error == null ? "Reading..." : "");
-        else if (ready.Count == 0) Ui.Text("No sub has reached the rank of its next build, and no new sub to build.");
-        else
+        if (subsOn) SummaryReadyParts(ready);
+
+        // As the app's Summary: the FC houses, low supplies and idle retainers, each only when something is in it.
+        var houses = SummaryHouses();
+        if (houses.Count > 0)
         {
-            void PartsTable()
-            {
-                using var table = Ui.Table("##summaryParts", 4, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit);
-                if (table)
-                {
-                    foreach (var h in new[] { "Character", "Sub", "Rank", "New parts" }) Ui.SetupColumn(h);
-                    Ui.HeadersRow();
-                    foreach (var (sub, subParts) in ready)
-                    {
-                        Ui.NextRow();
-                        Ui.NextColumn();
-                        CharacterCell(sub.Character, sub.World);
-                        Ui.NextColumn();
-                        Ui.Text(sub.SubName);
-                        Ui.NextColumn();
-                        if (sub.IsNew) Colored(Dim, "new"); else RightNumber(sub.Rank);
-                        Ui.NextColumn();
-                        // The class, then the slot ("Shark Hull"), and where it comes from, softer.
-                        foreach (var x in subParts)
-                        {
-                            Ui.Text($"{x.Needed} {x.Slot}");
-                            ImGui.SameLine();
-                            var from = x.ToCraft ? "to craft" : $"spare in {x.SpareLocation}";
-                            Colored(x.ToCraft ? Amber : Dim, $"({from})");
-                        }
-                    }
-                }
-            }
-            TableExportUi.Button("summaryParts", "Subs ready for new parts", () => TableCapture.Run(PartsTable));
-            PartsTable();
+            Heading("FC Houses Not Entered Recently");
+            ImGui.SameLine();
+            if (ImGui.Button("View Free Companies##summaryFcs")) Show(Tab.Fcs);
+            SummaryHousesTable.DrawControls();
+            SummaryHousesTable.Draw(houses, fitRows: true);
+        }
+        var low = subsOn ? SummaryLowSupplies() : new();
+        if (low.Count > 0)
+        {
+            Heading("Low Repair Kits / Ceruleum");
+            SummaryLowTable.DrawControls();
+            SummaryLowTable.Draw(low, fitRows: true);
+        }
+        var idle = retainersOn ? SummaryIdleRetainers() : new();
+        if (idle.Count > 0)
+        {
+            Heading("Retainers Without a Venture");
+            SummaryIdleTable.DrawControls();
+            SummaryIdleTable.Draw(idle, fitRows: true);
         }
 
         // As the app's Summary: a small trend line for each fleet-wide value (Trends page).
         DrawTrendTiles();
+    }
+
+    // As the app's Summary: the subs ready for new parts, one part to a line.
+    private void SummaryReadyParts(List<(PartNeed Sub, List<PartNeed> Parts)> ready)
+    {
+        Heading("Subs Ready for New Parts");
+        var partsData = reader.Parts.Data;
+        if (partsData == null) Colored(Dim, reader.Parts.Error == null ? "Reading..." : "");
+        else if (ready.Count == 0) Ui.Text("No sub has reached the rank of its next build, and no new sub to build.");
+        else
+        {
+            SummaryReadyTable.DrawControls();
+            SummaryReadyTable.Draw(ready, fitRows: true);
+        }
+    }
+
+    private FleetTable<(PartNeed Sub, List<PartNeed> Parts)>? summaryReadyTable;
+
+    // As the app's: the character, the sub, its rank ("new" for one not built yet) and its new parts, one to a line.
+    private FleetTable<(PartNeed Sub, List<PartNeed> Parts)> SummaryReadyTable => summaryReadyTable ??= new FleetTable<(PartNeed Sub, List<PartNeed> Parts)>(
+        "summaryReadySubs", plugin.Configuration, new List<FleetColumn<(PartNeed Sub, List<PartNeed> Parts)>>
+    {
+        new("character", "Character", r => CharacterCell(r.Sub.Character, r.Sub.World), r => r.Sub.Character, Locked: true),
+        new("sub", "Sub", r => Ui.Text(r.Sub.SubName), r => r.Sub.SubName),
+        new("rank", "Rank", r =>
+        {
+            if (r.Sub.IsNew) { Colored(Dim, "new"); Hover("A sub not built yet: its first build"); }
+            else RightNumber(r.Sub.Rank);
+        }, r => r.Sub.IsNew ? 0 : r.Sub.Rank),
+        // The class, then the slot ("Shark Hull"), and where it comes from, softer.
+        new("parts", "New parts", r =>
+        {
+            foreach (var x in r.Parts)
+            {
+                Ui.Text($"{x.Needed} {x.Slot}");
+                ImGui.SameLine();
+                Colored(x.ToCraft ? Amber : Dim, $"({(x.ToCraft ? "to craft" : $"spare in {x.SpareLocation}")})");
+            }
+        }),
+    })
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Sub.Cid.ToString(CultureInfo.InvariantCulture), "x_world", "x_account", "x_ceruleum", "x_repair_kits");
+
+    // A box's buttons to the pages its figures come from, on as few lines as fit.
+    private void BoxLinks(params (string Label, Tab Tab)[] links)
+    {
+        var style = ImGui.GetStyle();
+        var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+        ImGui.Spacing();
+        for (var i = 0; i < links.Length; i++)
+        {
+            var width = ImGui.CalcTextSize(links[i].Label).X + style.FramePadding.X * 2;
+            if (i > 0)
+            {
+                ImGui.SameLine();
+                if (ImGui.GetCursorScreenPos().X + width > right) ImGui.NewLine();
+            }
+            if (ImGui.Button($"{links[i].Label}##summaryLink")) Show(links[i].Tab);
+        }
+    }
+
+    // The warning settings in one line, with the way to change them (Settings), as the app's.
+    private void SummaryWarningsLine(bool subsOn)
+    {
+        var s = reader.Settings.Data;
+        string N(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        var supplies = !subsOn ? "" :
+            (s is { RepairKitThreshold: > 0 } ? $"repair kits below {N(s.RepairKitThreshold)}" : "low repair kits: off") + ", " +
+            (s is { CeruleumThreshold: > 0 } ? $"ceruleum below {N(s.CeruleumThreshold)}" : "low ceruleum: off") + ", ";
+        var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+        using (ImRaii.PushColor(ImGuiCol.Text, Dim))
+            Ui.Wrapped($"Warnings: {supplies}FC house not entered for {s?.HouseWarnDays ?? 7} days.");
+        // The button after the sentence, or under it when the line is full.
+        ImGui.SameLine();
+        if (ImGui.GetCursorScreenPos().X + ImGui.CalcTextSize("Change in Settings").X + ImGui.GetStyle().FramePadding.X * 2 > right) ImGui.NewLine();
+        if (ImGui.Button("Change in Settings##summaryWarnings")) Show(Tab.Settings);
     }
 
     // A box's title (softer), then its main figure large.
@@ -743,72 +810,176 @@ public partial class MainWindow : Window, IDisposable
     private void SummarySubsBox(int back, long now)
     {
         var subs = reader.Subs.Data;
-        if (subs == null) { BoxTitle("Subs", "—", null); if (reader.Subs.Error != null) Colored(Amber, "Couldn't read the subs."); return; }
-        BoxTitle("Subs", back > 0 ? $"{back} back" : "None back", back > 0 ? Green : null);
-        var outNow = subs.Where(x => x.ReturnTime > now).ToList();
-        var inPort = subs.Count(x => x.ReturnTime <= 0);
-        Ui.Text(outNow.Count == 0 ? "None out" : $"{outNow.Count} out, the next back in {FleetReader.Countdown(outNow.Min(x => x.ReturnTime) - now)}");
-        if (inPort > 0) Colored(Amber, $"{inPort} in port (not sent out)");
-        // As the app's Route Optimizations Possible tile.
-        if (reader.Routes.Data != null)
+        if (subs == null)
         {
-            var switchable = Suboptimal();
-            if (switchable.Count == 0) Colored(Dim, "Every sub from rank 85 is on its Target route");
-            else
+            BoxTitle("Subs", "—", null);
+            if (reader.Subs.Error != null) Colored(Amber, "Couldn't read the subs.");
+        }
+        else
+        {
+            BoxTitle("Subs", back > 0 ? $"{back} back" : "None back", back > 0 ? Green : null);
+            var outNow = subs.Where(x => x.ReturnTime > now).ToList();
+            var inPort = subs.Count(x => x.ReturnTime <= 0);
+            Ui.Text(outNow.Count == 0 ? "None out" : $"{Number(outNow.Count)} out, the next back in {FleetReader.Countdown(outNow.Min(x => x.ReturnTime) - now)}");
+            if (inPort > 0) Colored(Amber, $"{Number(inPort)} in port (not sent out)");
+            // The subs not on their best route, and the gil a day switching them would add (Route Optimization).
+            if (reader.Routes.Data is { } routes)
             {
-                var more = switchable.Sum(x => x.Gain > 0 ? x.Gain!.Value : 0);
-                Runs(T($"{switchable.Count} route{(switchable.Count == 1 ? "" : "s")} to switch", Amber), T(more > 0 ? ", about " : ""), more > 0 ? GilRun(more) : T(""), T(more > 0 ? " more a day" : ""));
+                var switchable = Suboptimal();
+                if (switchable.Count == 0) Colored(Dim, SubRoutes.NothingToSwitch(routes.Subs));
+                else
+                {
+                    var more = switchable.Sum(x => x.Gain > 0 ? x.Gain!.Value : 0);
+                    Runs(T($"{Number(switchable.Count)} route{(switchable.Count == 1 ? "" : "s")} to switch", Amber), T(more > 0 ? ", about " : ""), more > 0 ? GilRun(more, "") : T(""), T(more > 0 ? " more a day" : ""));
+                }
+            }
+            // The parts to craft (Parts page).
+            if (reader.Parts.Data is { } partsData)
+            {
+                var craft = partsData.Needs.Count(n => n.ToCraft && RosterOf(n.Cid)?.BehindMinutes == null);
+                if (craft > 0) Colored(Amber, $"{Number(craft)} part{(craft == 1 ? "" : "s")} to craft");
+                else Colored(Dim, "No parts to craft");
+            }
+            // The fleet-wide salvage held (the Salvage page has each character's).
+            if (reader.Salvage.Data is { } salvage)
+            {
+                Runs(T("Salvage Held: "), GilRun(salvage.Sum(x => x.Gil)));
+                BroughtBackLines(full: false);
             }
         }
-        // As the app's Summary: the fleet-wide salvage total (the Salvage page has each character's).
-        if (reader.Salvage.Data is { } salvage) Runs(T("Salvage held: "), GilRun(salvage.Sum(x => x.Gil)));
+        BoxLinks(("View Subs", Tab.Subs), ("View Route Optimization", Tab.Routes), ("View Parts", Tab.Parts));
     }
 
-    private void SummaryRetainersBox()
+    private void SummaryRetainersBox(long now)
     {
         var counts = reader.RetainerCounts.Data;
-        if (counts == null) { BoxTitle("Retainers", "—", null); return; }
-        BoxTitle("Retainers", counts.VenturesDone > 0 ? $"{counts.VenturesDone} venture{(counts.VenturesDone == 1 ? "" : "s")} done" : "No ventures done",
-            counts.VenturesDone > 0 ? Green : null);
-        Ui.Text($"{counts.Retainers} retainer{(counts.Retainers == 1 ? "" : "s")} with a class");
-        if (counts.Idle > 0) Colored(Amber, $"{counts.Idle} without a venture");
-        // As the app's Venture Income tile: the rewards over the Income window, at what a vendor pays.
-        var ventures = reader.Ventures.Data;
-        if (ventures != null && ventures.Rows.Count == 0) Colored(Dim, "No venture rewards recorded yet (AutoRetainer: \"Record statistics\")");
-        else if (ventures != null)
+        if (counts == null) BoxTitle("Retainers", "—", null);
+        else
         {
-            var perDay = marketCache.VentureSummaries(ventures.Rows, ventures.WindowDays, VendorPrice).Sum(v => v.PerDay);
-            Runs(T("Ventures: "), GilRun(perDay), T(" a day"));
-            Hover($"The last {ventures.WindowDays} days of venture rewards, at what a vendor pays (Income page).");
-            // With live prices, the same rewards at the cheapest listing on each character's world, data center and region.
-            if (VentureMarketPerDay(ventures.Rows, ventures.WindowDays) is { } market)
-                Runs(new[] { T("Market: ", Dim) }.Concat(Universalis.Scopes.SelectMany((sc, i) => new[] { T(i > 0 ? ", " : "", Dim), GilRun(market.Values.Sum(v => v[sc]), ""),
-                    T($" ({(sc == "world" ? "World" : sc == "dc" ? "DC" : "Region")})", Dim) })).ToArray());
-            LivePricesNote();
+            BoxTitle("Retainers", counts.VenturesDone > 0 ? $"{Number(counts.VenturesDone)} venture{(counts.VenturesDone == 1 ? "" : "s")} done" : "No ventures done",
+                counts.VenturesDone > 0 ? Green : null);
+            Ui.Text($"{Number(counts.Retainers)} retainer{(counts.Retainers == 1 ? "" : "s")} with a class");
+            // Back within an hour: from the retainers themselves once read (the counts don't have it).
+            var soon = SummaryRetainersShown()?.Count(r => r.HasVenture && r.VentureEndsAt > now && r.VentureEndsAt - now <= 3600);
+            Ui.Text(soon is int n ? $"{Number(counts.Away)} out, {Number(n)} back within an hour" : $"{Number(counts.Away)} out");
+            if (counts.Idle > 0) Colored(Amber, $"{Number(counts.Idle)} without a venture");
+            // The rewards over the Income window, at what a vendor pays.
+            var ventures = reader.Ventures.Data;
+            if (ventures != null && ventures.Rows.Count == 0) Colored(Dim, "No venture rewards recorded yet (AutoRetainer: \"Record statistics\")");
+            else if (ventures != null)
+            {
+                var perDay = marketCache.VentureSummaries(ventures.Rows, ventures.WindowDays, VendorPrice).Sum(v => v.PerDay);
+                Runs(T("Ventures: "), GilRun(perDay, ""), T(" a day"));
+                Hover($"The last {ventures.WindowDays} days of venture rewards, at what a vendor pays (Income page).");
+                // With live prices, the same rewards at the cheapest listing on each character's world, data center and region.
+                if (VentureMarketPerDay(ventures.Rows, ventures.WindowDays) is { } market)
+                    Runs(new[] { T("Market: ", Dim) }.Concat(Universalis.Scopes.SelectMany((sc, i) => new[] { T(i > 0 ? ", " : "", Dim), GilRun(market.Values.Sum(v => v[sc]), ""),
+                        T($" ({(sc == "world" ? "World" : sc == "dc" ? "DC" : "Region")})", Dim) })).ToArray());
+                LivePricesNote();
+            }
+            // Listings unsold for a while (Gil & Market page).
+            if (reader.Market.Data is { } marketRead)
+            {
+                var unsold = marketRead.Listings.Where(l => l.Stale).ToList();
+                var undercut = marketCache.Undercut(marketRead);
+                Vector4? tone = unsold.Count > 0 || undercut > 0 ? Amber : null;
+                Runs(T($"{Number(unsold.Count)} unsold for {marketRead.Settings.StaleDays}+ days (", tone), GilRun(unsold.Sum(l => l.Value), ""), T(")", tone),
+                    T(undercut > 0 ? $" · {undercut} undercut" : "", Amber));
+            }
         }
-        // As the app's Listings Unsold for a While tile.
-        if (reader.Market.Data is { } marketRead)
-        {
-            var unsold = marketRead.Listings.Where(l => l.Stale).ToList();
-            var undercut = marketCache.Undercut(marketRead);
-            Vector4? tone = unsold.Count > 0 || undercut > 0 ? Amber : null;
-            Runs(T($"{Number(unsold.Count)} unsold for {marketRead.Settings.StaleDays}+ days (", tone), GilRun(unsold.Sum(l => l.Value)), T(")", tone),
-                T(undercut > 0 ? $" · {undercut} undercut" : "", Amber));
-        }
+        BoxLinks(("View Retainers", Tab.Retainers), ("View Income", Tab.Income), ("View Gil & Market", Tab.Market));
     }
 
     private void SummarySuppliesBox()
     {
-        var summary = reader.Summary.Data;
-        if (summary == null) { BoxTitle("Supplies", "—", null); return; }
-        var low = summary.LowCeruleum + summary.LowRepairKits;
-        BoxTitle("Supplies", low == 0 ? "Nobody low" : $"{low} low", low == 0 ? Green : Amber);
-        if (summary.LowCeruleum > 0) Colored(Amber, $"{summary.LowCeruleum} character{(summary.LowCeruleum == 1 ? "" : "s")} low on ceruleum");
-        if (summary.LowRepairKits > 0) Colored(Amber, $"{summary.LowRepairKits} character{(summary.LowRepairKits == 1 ? "" : "s")} low on repair kits");
-        if (summary.SoonestRunsOutDays is double soonest)
-            Tinted(DaysColor(soonest), $"The first runs out in {Days(soonest, 1)} days");
-        Colored(Dim, $"Warnings are {WarningsWhere}.");
+        // The low counts are the Low Repair Kits / Ceruleum table's characters, as the app's.
+        var lowRows = reader.Roster.Data == null ? null : SummaryLowSupplies();
+        if (lowRows == null) BoxTitle("Supplies", "—", null);
+        else
+        {
+            var lowCeruleum = lowRows.Count(r => r.LowCeruleum);
+            var lowRepairKits = lowRows.Count(r => r.LowRepairKits);
+            var low = lowCeruleum + lowRepairKits;
+            BoxTitle("Supplies", low == 0 ? "Nobody low" : $"{Number(low)} low", low == 0 ? Green : Amber);
+            if (lowCeruleum > 0) Colored(Amber, $"{Number(lowCeruleum)} character{(lowCeruleum == 1 ? "" : "s")} low on ceruleum");
+            if (lowRepairKits > 0) Colored(Amber, $"{Number(lowRepairKits)} character{(lowRepairKits == 1 ? "" : "s")} low on repair kits");
+            if (reader.Summary.Data?.SoonestRunsOutDays is double soonest)
+                Colored(soonest < 3 ? Red : soonest < 7 ? Amber : Green, $"The first runs out in {FcCredits.DaysText(soonest).ToLowerInvariant()}");
+        }
+        SummaryWarningsLine(true);
+        BoxLinks(("View Supplies", Tab.Supplies));
     }
+
+    // --- The Summary's tables, each only when something is in it (as the app's). ---
+
+    // FC houses nobody has entered for the warning setting's days or more (or with no date), most at risk first.
+    private List<FcRow> SummaryHouses() =>
+        (reader.Fcs.Data ?? new List<FcRow>()).Where(f => f.HasHouse && f.HouseLevel != "ok")
+            .OrderByDescending(f => f.HouseDays ?? int.MaxValue).ToList();
+
+    // Characters below a supply warning, leaving out those with no sub built or no longer synced (as the app's).
+    private List<RosterRow> SummaryLowSupplies() =>
+        (reader.Roster.Data ?? new List<RosterRow>()).Where(r => r.SubsBuilt > 0 && r.BehindMinutes == null && (r.LowCeruleum || r.LowRepairKits)).ToList();
+
+    // The retainers with a class of the characters still synced, in the Roster's order; null until read.
+    private List<RetainerRow>? SummaryRetainersShown()
+    {
+        if (reader.Retainers.Data is not { } read || reader.Roster.Data is not { } roster) return null;
+        var behind = roster.Where(r => r.BehindMinutes != null).Select(r => (r.Character, r.World)).ToHashSet();
+        return read.Retainers.Where(r => r.Job > 0 && !behind.Contains((r.Owner, r.World))).ToList();
+    }
+
+    private List<RetainerRow> SummaryIdleRetainers() =>
+        (SummaryRetainersShown() ?? new List<RetainerRow>()).Where(r => !r.HasVenture)
+            .OrderBy(r => r.SortIndex).ThenBy(r => r.Owner, StringComparer.CurrentCulture).ThenBy(r => r.Name, StringComparer.CurrentCulture).ToList();
+
+    private FleetTable<FcRow>? summaryHousesTable;
+    private FleetTable<RosterRow>? summaryLowTable;
+    private FleetTable<RetainerRow>? summaryIdleTable;
+
+    private Vector4 HouseLevelColor(string? level) => level switch { "danger" or "unknown" => Red, "warn" => Amber, _ => Green };
+
+    private FleetTable<FcRow> SummaryHousesTable => summaryHousesTable ??= new FleetTable<FcRow>("summaryHouses", plugin.Configuration, new List<FleetColumn<FcRow>>
+    {
+        new("fc", "Free Company", f =>
+        {
+            if (f.Name.Length > 0) Tinted(Palette.Fc, f.Name); else Colored(Dim, "—");
+            if (GameNames.World(f.HomeWorld) is { Length: > 0 } world)
+            {
+                ImGui.SameLine(0, 6 * ImGuiHelpers.GlobalScale);
+                Colored(Dim, world);
+            }
+        }, f => f.Name, Locked: true),
+        new("account", "Account", f => Ui.Text(f.Account.Length > 0 ? f.Account : "—"), f => f.Account),
+        new("house", "House", f => { if (f.House != null) Tinted(Palette.Address, f.House); else Colored(Dim, "—"); }, f => f.House ?? ""),
+        new("lastEntered", "Last entered", f =>
+        {
+            Colored(HouseLevelColor(f.HouseLevel), f.HouseDays == null ? "Unknown" : f.HouseDays == 0 ? "Today" : $"{f.HouseDays} day{(f.HouseDays == 1 ? "" : "s")} ago");
+            Hover(f.LastEntered.HasValue ? $"Last entered {f.LastEntered.Value:g}" : "FC Tracker has no date for this house yet");
+        }, f => f.HouseDays ?? int.MaxValue),
+        new("demolition", "Can be demolished in", f => Colored(HouseLevelColor(f.HouseLevel),
+            f.DemolitionInDays == null ? "Unknown, check in game" : f.DemolitionInDays == 0 ? "Any time now" : $"about {f.DemolitionInDays} day{(f.DemolitionInDays == 1 ? "" : "s")}"),
+            f => f.DemolitionInDays ?? int.MaxValue),
+    })
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Fc, r => r.FcId.ToString(CultureInfo.InvariantCulture), "x_account");
+
+    private FleetTable<RosterRow> SummaryLowTable => summaryLowTable ??= new FleetTable<RosterRow>("summaryLowSupplies", plugin.Configuration, new List<FleetColumn<RosterRow>>
+    {
+        new("character", "Character", r => CharacterCell(r.Character, r.World), r => r.Character, Locked: true),
+        new("account", "Account", r => Ui.Text(r.Account.Length > 0 ? r.Account : "—"), r => r.Account),
+        new("repairKits", "Repair kits", r => RightNumber(r.RepairKits, r.LowRepairKits ? Red : null), r => r.RepairKits ?? 0),
+        new("ceruleum", "Ceruleum", r => RightNumber(r.Ceruleum, r.LowCeruleum ? Red : null), r => r.Ceruleum ?? 0),
+    })
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world", "x_account", "x_ceruleum", "x_repair_kits");
+
+    private FleetTable<RetainerRow> SummaryIdleTable => summaryIdleTable ??= new FleetTable<RetainerRow>("summaryIdleRetainers", plugin.Configuration, new List<FleetColumn<RetainerRow>>
+    {
+        new("character", "Character", r => CharacterCell(r.Owner, r.World), r => r.Owner, Locked: true),
+        new("account", "Account", r => Ui.Text(r.Account.Length > 0 ? r.Account : "—"), r => r.Account),
+        new("retainer", "Retainer", r => Ui.Text(r.Name), r => r.Name),
+        new("class", "Class", r => Ui.Text(GameNames.Job(r.Job) is { Length: > 0 } job ? job : "—"), r => GameNames.Job(r.Job)),
+    })
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.OwnerCid.ToString(CultureInfo.InvariantCulture), "x_world", "x_account", "x_ceruleum", "x_repair_kits");
 
     // "Updated 19s ago" for the Summary's reads together (the oldest), each on hover; anything that couldn't be read, in amber.
     private void SummaryReadLine()
@@ -819,11 +990,13 @@ public partial class MainWindow : Window, IDisposable
             ("Retainers", reader.RetainerCounts.At, reader.RetainerCounts.Error), ("Venture income", reader.Ventures.At, reader.Ventures.Error),
             ("Supplies", reader.Summary.At, reader.Summary.Error), ("Parts", reader.Parts.At, reader.Parts.Error),
             ("Salvage", reader.Salvage.At, reader.Salvage.Error), ("Market", reader.Market.At, reader.Market.Error),
+            ("Characters", reader.Roster.At, reader.Roster.Error), ("Free Companies", reader.Fcs.At, reader.Fcs.Error),
+            ("Retainers without a venture", reader.Retainers.At, reader.Retainers.Error),
         };
         var at = reads.Where(r => r.At.HasValue).Select(r => r.At!.Value).DefaultIfEmpty(DateTime.Now).Min();
         Colored(Dim, reads.Any(r => r.At.HasValue) ? $"Updated {FleetReader.Ago(at, DateTime.Now)}" : "Reading...");
         Hover(string.Join("\n", reads.Select(r => $"{r.Name}: {(r.At.HasValue ? FleetReader.Ago(r.At.Value, DateTime.Now) : "not read yet")}")) +
-              "\n\nSubs and what needs attention every 30 seconds; the rest every 5 minutes.");
+              "\n\nSubs and what needs attention every 30 seconds; characters, Free Companies and retainers every minute; the rest every 5 minutes.");
         foreach (var (name, _, error) in reads.Where(r => r.Error != null))
             using (ImRaii.PushColor(ImGuiCol.Text, Amber))
                 Ui.Wrapped($"{name}: {error}");
@@ -840,7 +1013,7 @@ public partial class MainWindow : Window, IDisposable
             if (SubsTable.SameAsAbove) return;
             CharacterCell(sub.Character, sub.World);
             if (sub.Account.Length > 0) Hover($"Account: {sub.Account}");
-        }, sub => sub.Character),
+        }, sub => sub.Character, Locked: true),
         new("account", "Account", sub => Ui.Text(sub.Account.Length > 0 ? sub.Account : "—"), sub => sub.Account, Hidden: true),
         new("sub", "Sub", sub => Ui.Text(sub.SubName), sub => sub.SubName, Locked: true),
         // Status: back and waiting first, then the soonest back; in port last either way.
@@ -898,7 +1071,8 @@ public partial class MainWindow : Window, IDisposable
         // Fight Club builds (once Craft?): follows Fight Club's builds from rank 85 (ticked) or its Sub Rules; changed here or in the app.
         new("planner", "Voyage Planner", sub => { if (Ui.SmallButton($"Open in Voyage Planner##planner{sub.Cid}{sub.SubName}")) OpenInPlanner(sub.Cid, sub.SubName); Hover("Open this sub's build and route in Sub Calculator → Voyage Planner."); }, New: true),
         new("craft", "Fight Club builds", sub => CraftCell(sub.Cid, sub.SubName), sub => CraftOf(sub.Cid, sub.SubName) ? 1 : 0, New: true),
-    }, sub => sub.Account, "subs", runKey: sub => $"{sub.Character}@{sub.World}");
+    }, sub => sub.Account, "subs", runKey: sub => $"{sub.Character}@{sub.World}")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world");
 
     private static readonly string[] RepairSlots = { "Hull", "Stern", "Bow", "Bridge" };
 
@@ -951,7 +1125,9 @@ public partial class MainWindow : Window, IDisposable
         Colored(Dim, $"Fight Club builds: {subs.Count(x => CraftOf(x.Cid, x.SubName)):N0} of {subs.Count:N0} subs");
         Hover("Subs with Fight Club builds ticked: from rank 85 they follow Fight Club's best build after repair kits");
         // In the app's order: account, the Roster's character order, then slot.
-        SubsTable.Draw(subs.Where(x => Matches(subsFilter, x.Character, x.SubName, x.Account, x.Build)).ToList());
+        var shownSubs = subs.Where(x => Matches(subsFilter, x.Character, x.SubName, x.Account, x.Build)).ToList();
+        if (shownSubs.Count == 0 && subs.Count > 0) { Ui.Text("Nothing matches."); return; }
+        SubsTable.Draw(shownSubs);
     }
 
     // Days left: "never" (none used) counts as the most; not enough history has none and goes last.
@@ -964,8 +1140,8 @@ public partial class MainWindow : Window, IDisposable
             CharacterCell(c.Character, c.World);
             Hover($"Account: {(c.Account.Length > 0 ? c.Account : "none")}{(c.LastSynced.HasValue ? $"\nLast synced {c.LastSynced.Value:g}" : "")}");
         }, c => c.Character, Locked: true),
-        new("account", "Account", c => Ui.Text(c.Account.Length > 0 ? c.Account : "—"), c => c.Account, Hidden: true),
-        // Held: against the low-supply warnings, as the Characters list. Days left and To buy: by days left.
+        // Four columns per supply, as the app's: held (against the low-supply warnings, as the Characters list), used per
+        // day, days left and how many to buy (both by days left: amber under 7, red under 3; the date on hover).
         new("ceruleum", "Ceruleum", c =>
         {
             var r = RosterOf(c.Cid);
@@ -973,7 +1149,8 @@ public partial class MainWindow : Window, IDisposable
             if (r is { LowCeruleum: true }) Hover($"Below the low-ceruleum warning of {r.CeruleumWarning:N0} ({WarningsWhere})");
         }, c => c.Ceruleum),
         new("ceruleumPerDay", "Ceruleum / day", c => PerDayCell(c.CeruleumPerDay), c => c.CeruleumPerDay ?? 0, c => c.CeruleumPerDay == null),
-        new("ceruleumDays", "Ceruleum: days left", c => DaysCell(c.CeruleumDaysLeft, c.CeruleumPerDay), c => DaysKey(c.CeruleumDaysLeft), c => c.CeruleumPerDay == null),
+        new("ceruleumDays", "Ceruleum: days left", c => DaysCell(c.CeruleumDaysLeft, c.CeruleumPerDay, c.LastSynced), c => DaysKey(c.CeruleumDaysLeft), c => c.CeruleumPerDay == null),
+        new("ceruleumBuy", "Buy ceruleum", c => BuyCell(c.CeruleumRestock, c.CeruleumDaysLeft, c.CeruleumPerDay, c.LastSynced), c => c.CeruleumRestock, c => c.CeruleumRestock <= 0),
         new("kits", "Repair kits", c =>
         {
             var r = RosterOf(c.Cid);
@@ -981,16 +1158,10 @@ public partial class MainWindow : Window, IDisposable
             if (r is { LowRepairKits: true }) Hover($"Below the low-repair-kit warning of {r.RepairKitWarning:N0} ({WarningsWhere})");
         }, c => c.RepairKits),
         new("kitsPerDay", "Repair kits / day", c => PerDayCell(c.RepairKitsPerDay), c => c.RepairKitsPerDay ?? 0, c => c.RepairKitsPerDay == null),
-        new("kitsDays", "Repair kits: days left", c => DaysCell(c.RepairKitsDaysLeft, c.RepairKitsPerDay), c => DaysKey(c.RepairKitsDaysLeft), c => c.RepairKitsPerDay == null),
-        new("buy", "To buy", c =>
-        {
-            // Each by its own days left: red under 3, amber under 7, green otherwise.
-            var buy = new List<(string, Vector4?)>();
-            if (c.CeruleumRestock > 0) buy.Add(($"{c.CeruleumRestock:N0} ceruleum", DaysColor(c.CeruleumDaysLeft) ?? Green));
-            if (c.RepairKitsRestock > 0) { if (buy.Count > 0) buy.Add((", ", Dim)); buy.Add(($"{c.RepairKitsRestock:N0} kits", DaysColor(c.RepairKitsDaysLeft) ?? Green)); }
-            if (buy.Count > 0) Runs(buy.ToArray()); else Colored(Green, "Nothing");
-        }, c => (long)c.CeruleumRestock * 1_000_000 + c.RepairKitsRestock),
-    }, c => c.Account, "characters");
+        new("kitsDays", "Repair kits: days left", c => DaysCell(c.RepairKitsDaysLeft, c.RepairKitsPerDay, c.LastSynced), c => DaysKey(c.RepairKitsDaysLeft), c => c.RepairKitsPerDay == null),
+        new("kitsBuy", "Buy repair kits", c => BuyCell(c.RepairKitsRestock, c.RepairKitsDaysLeft, c.RepairKitsPerDay, c.LastSynced), c => c.RepairKitsRestock, c => c.RepairKitsRestock <= 0),
+    }, c => c.Account, "characters")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world", "x_ceruleum", "x_repair_kits");
 
     private void DrawSupplies()
     {
@@ -1029,6 +1200,12 @@ public partial class MainWindow : Window, IDisposable
                                                     (r.Character, What: "repair kits", Days: r.RepairKitsPerDay != null ? r.RepairKitsDaysLeft : null) })
             .Where(x => x.Days != null).OrderBy(x => x.Days).FirstOrDefault();
         Runs(("Runs out first: ", Dim), (soonest.Days is double d ? $"{soonest.Character}: {soonest.What} in {FcCredits.DaysText(d).ToLowerInvariant()}" : "Nothing is running out", soonest.Days is double dd ? DaysColor(dd) : null));
+        ImGui.Spacing();
+        // What the numbers mean, as the app's note.
+        var withoutSubs = reader.Roster.Data?.Count(r => r.SubsBuilt == 0) ?? 0;
+        Note($"Use per day is every drop in the count over the last {rows[0].WindowDays} days (restocks are ignored), as of each character's last sync. "
+            + "Days left: what the character holds now at that rate (hover for the date)."
+            + (withoutSubs > 0 ? $" {withoutSubs} character{(withoutSubs == 1 ? "" : "s")} with no subs built {(withoutSubs == 1 ? "is" : "are")} left out." : ""));
         ImGui.Spacing();
     }
 
@@ -1081,14 +1258,15 @@ public partial class MainWindow : Window, IDisposable
 
     private FleetTable<FcCredits.FcLine> CreditFcsTable => creditFcsTable ??= new FleetTable<FcCredits.FcLine>("fcCreditFcs", plugin.Configuration, new List<FleetColumn<FcCredits.FcLine>>
     {
-        new("fc", "Free Company", f => Ui.Text(f.Name.Length > 0 ? f.Name : "—"), f => f.Name, Locked: true),
+        new("fc", "Free Company", f => CharacterCell(f.Name, GameNames.World(f.HomeWorld)), f => f.Name, Locked: true),
         new("account", "Account", f => Ui.Text(f.Account), f => f.Account),
         new("credits", "Credits", f => RightNumber(f.Credits), f => f.Credits),
         new("tanks", "Tanks they buy", f => RightNumber(f.Tanks), f => f.Tanks),
         new("chest", "In FC chest", f => RightNumber(f.Chest), f => f.Chest),
         new("perDay", "Members' use per day", f => TableCells.Right(PerDay(f.PerDay), f.PerDay == null ? Dim : (Vector4?)null), f => f.PerDay ?? -1),
         new("days", "Tanks last", f => TableCells.Right(FcCredits.DaysText(f.Days), f.Days == null ? Dim : DaysColor(f.Days)), f => f.Days ?? -1),
-    });
+    })
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Fc, r => r.FcId, "x_account", "x_chest_ceruleum");
 
     private void FcCreditsSection(List<SupplyRow> rows, CreditsRead credits)
     {
@@ -1138,11 +1316,27 @@ public partial class MainWindow : Window, IDisposable
         if (perDay == null) Hover("Not enough history yet (needs a day).");
     }
 
-    private void DaysCell(double? daysLeft, double? perDay)
+    private void DaysCell(double? daysLeft, double? perDay, DateTime? asOf)
     {
         // Red under 3 days, amber under 7, green otherwise (and when none are used); dim without enough history. Worded as
         // the app: "6.2 days", "Under a day", "No use", "Not enough history".
         var days = FcCredits.DaysText(perDay == null ? null : daysLeft ?? double.PositiveInfinity);
         TableCells.Right(days, perDay == null ? Dim : DaysColor(daysLeft) ?? Green);
+        RunsOutHover(daysLeft, perDay, asOf);
+    }
+
+    // How many to buy, coloured by its days left as they are (nothing when none are needed), the date on hover.
+    private void BuyCell(int restock, double? daysLeft, double? perDay, DateTime? asOf)
+    {
+        if (restock <= 0) { Ui.Text(""); return; }
+        TableCells.Right(Number(restock), DaysColor(daysLeft) ?? Green);
+        RunsOutHover(daysLeft, perDay, asOf);
+    }
+
+    // "Runs out about Wed, Dec 9, 14:00": the days left from the character's last sync, as the app's.
+    private static void RunsOutHover(double? daysLeft, double? perDay, DateTime? asOf)
+    {
+        if (perDay is not > 0 || daysLeft is not double d || asOf is not DateTime at) return;
+        Hover($"Runs out about {at.AddDays(d).ToLocalTime().ToString("ddd, MMM d, HH:mm", CultureInfo.CurrentCulture)}");
     }
 }

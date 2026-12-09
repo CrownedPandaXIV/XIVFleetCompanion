@@ -201,6 +201,10 @@ internal static class TableExportUi
     /// <summary>The page shown (its name starts an export's file name).</summary>
     public static string Page { get; set; } = "";
 
+    /// <summary>The last heading drawn on the page; a table drawn under it is named after it in an export, as the app's
+    /// nearest heading above a table.</summary>
+    public static string Heading { get; set; } = "";
+
     /// <summary>Draws the Export button and its menu. rows: the table read as text (called only when asked).</summary>
     public static void Button(string id, string title, Func<List<List<string>>> rows)
     {

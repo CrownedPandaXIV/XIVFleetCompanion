@@ -3,6 +3,90 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.6 - 2026-12-07
+
+### Added
+- **Salvage brought back:** under the Salvage page's total, what the subs have brought back since the first voyage that
+  brought salvage ("Brought back since Oct 7, 2026: 12,345,000 gil, 650 pieces from 1,200 voyages."), at the fixed
+  salvage prices, from every voyage recorded. It doesn't drop when salvage is sold or moved to another character. Hover
+  it for each month; with more than one account, a line under it gives each account's figure (a Free Company counts on
+  the account its chest is counted on). The Summary shows the gil under Salvage Held, dimmed.
+- **More columns to add to the tables, as the app's:** the Columns button now also lists the app's extra columns for
+  each table about characters or Free Companies (Subs, Parts, Retainers, Route Optimization, Salvage, Income, Character
+  Roster, Supplies, Free Companies, FC credits and the Summary's tables). Character: World, Account, Gil, Ceruleum,
+  Repair Kits, Retainers, Retainer Gil (total), Submarines, Subs Built, Sub Slots, Last Synced, House, Free Company, FC
+  Leader, FC Points, FC Rank, FC Members and Ceruleum in FC Chest. Free Company: Rank, Founded, Account and the tracked
+  members' totals, and the ceruleum in the FC chest. Columns that would repeat one the table has are left out. The list
+  is grouped under headings ("This table" for the table's own) and can be searched once it's long. The added columns
+  are read only while shown, again every minute; when they can't be read, the table says so beside the Columns button.
+  Works on PostgreSQL and the fleet file.
+
+### Changed
+- **Supplies laid out as the app's:** what to buy is two columns, **Buy ceruleum** and **Buy repair kits**, each after
+  its supply's days left and sortable on its own (was one "To buy" column); empty when none are needed. Days left and
+  what to buy show the date it runs out on hover ("Runs out about Wed, Dec 9, 14:00"). The app's note under the summary
+  now shows here too (what use per day and days left mean, and how many characters without subs are left out). The FC
+  credits table shows each Free Company's world after its name. The Account column offered there is the extra
+  columns' one (the table's own hidden copy is gone).
+- **Salvage laid out as the app's:** the total, the standard and extravagant count and the note come first, then the
+  trend card.
+- **Headings in Title Case, as the app's:** Gil per Account, Undercut Listings, Listings Unsold for a While and Retainer
+  Ventures.
+- **Export file names, as the app's:** the page, then the heading the table is under ("Gil & Market - Gil per Account",
+  "Income - Loot per Voyage", "Parts - Craft first"), or the page alone when it has none.
+- **Reset Sorting, as the app's** (was "Reset Sort"). Levelling Plan's note under a sorted table ends with a **Back to plan
+  order** link, as the app's.
+- **"Updated … ago" line:** pages read every minute say "(every minute)" (was "every 1 minutes").
+- **Retainer Ventures:** one reward reads "1 reward" (was "1 rewards").
+- **Inventory:** Fleet says "Nothing held." (or "Nothing matches.") when there's nothing to list, and an empty Free Company
+  chest says why it may be empty (Allagan Tools only knows a chest once it has been opened in the game), as the app's.
+- **Retainers:** with none at all, the page says "No retainers found.", as the app's.
+- **Trends:** Chart and Table buttons, the chosen one highlighted, as the app's View switch (was one "Show as table" /
+  "Show as chart" button).
+- **PCs:** the intro line is the app's, on its own line: it also says that "Check what I can see" shows its result here
+  and that a PC no longer used can be removed. With none yet: "No PC has reported yet. Each one appears here at its next
+  sync.", as the app's.
+- **Summary laid out as the app's,** so the two match section for section:
+  - Headings in Title Case ("Needs Attention", "Subs Ready for New Parts").
+  - **Subs box:** "Parts to craft" moved here from the Subs Ready for New Parts heading; "Salvage Held"; why no route is to
+    switch, as on Route Optimization; buttons View Subs, View Route Optimization and View Parts.
+  - **Retainers box:** "N out, N back within an hour"; buttons View Retainers, View Income and View Gil & Market.
+  - **Supplies box:** the warning settings in one line with "Change in Settings" (was "Warnings are set in Settings");
+    the first to run out coloured as on Supplies; button View Supplies.
+  - **New tables,** each only when something is in it: **FC Houses Not Entered Recently** (with View Free Companies),
+    **Low Repair Kits / Ceruleum** and **Retainers Without a Venture**.
+  - With subs turned off, the subs lines are left out of Needs Attention and the warning settings show under it.
+  - **Subs Ready for New Parts** can be sorted by its columns and has Columns and Export, as the other tables; characters
+    no longer synced are left out of it and of "parts to craft", as in the app.
+  - **Characters synced by more than one game:** the app's warning now shows in the plugin too, on the Summary and PCs
+    pages: which characters, why, and the two ways to fix it (PostgreSQL; the fleet file keeps no label history).
+- **Sidebar counts match the Summary:** characters no longer synced are left out of Parts' "ready" and the Summary's
+  count, and with subs turned off the subs back and ready aren't counted. The app's sidebar now has the same counts and
+  hovers.
+- **"Nothing matches."** when a filter hides every row on Subs, Character Roster, Retainers, Free Companies and Gil &
+  Market (was an empty table, or the "nothing there" text). The app now has the same filter boxes.
+- **Retainers: hover Avg ilvl for each slot, as the app:** the item worn (with "(HQ)"), its item level and how it does
+  against the gear target (OK, Mismatch, Wrong Job, Empty). **Click** it for the same table in a small window, where
+  hovering a slot that falls short shows gear suggestions: up to ten pieces for that slot the class can wear, at or under
+  the target, crafted only when the target says so (was "the app's Retainers tab shows which slots"). The app's Gear
+  target is now one column with Edit, as here.
+- **Income:** the tabs are named "Loot per Voyage" and "Retainer Ventures", as the app's headings; the tabs for what
+  you don't run (What do you run?) are left out, as in the app; and "Income over the last [30 days]" sits above the tabs,
+  as in the app, for all three (it was only on the Subs tab). The app's Income page now has the same three tabs.
+- **Parts:** the tabs are in the app's order, **Summary** first, then Detail, Shopping List and Sub Rules; and with Look
+  ahead on, the Summary shows **Needed now** and **Coming up** side by side, as the app's (it was one count). On Detail,
+  Status reads "Needs Crafting" and a part needed now shows **"now"** in Due (it was blank), as the app's. The app's
+  Parts page now has the same tabs, heading, "new" rank and coloured Status. Due reads "in 4d 2h (Thu, Oct 23)" with the
+  app's hover, in normal text (it was dimmed).
+- **Subs and Parts Detail: Character always shows** (it can't be hidden), so you can see whose subs the parts go to, as in
+  the app.
+- **PCs page notes, as the app's:** games with no account label; characters no game syncs (the game a character last
+  logged in on syncs without it); the database moved here and which games haven't switched over yet; games whose plugin
+  is too old; and accounts no game has reported for.
+- **Retainers:** the warning for retainers whose items haven't been seen says what it means and what to do, as the app's,
+  with **Which retainers** to unfold (it said "hover Avg ilvl for which").
+- **Income, Loot per Voyage:** "By Route" in Title Case, as the app's.
+
 ## 2.7.5 - 2026-12-07
 
 ### Fixed

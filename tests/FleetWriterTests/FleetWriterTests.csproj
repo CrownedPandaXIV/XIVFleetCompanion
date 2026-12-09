@@ -44,6 +44,7 @@
     <Compile Include="..\..\XIVFleetCompanion\PartCondition.cs" Link="PartCondition.cs" />
     <Compile Include="..\..\XIVFleetCompanion\SubSectors.cs" Link="SubSectors.cs" />
     <Compile Include="..\..\XIVFleetCompanion\Loot.cs" Link="Loot.cs" />
+    <Compile Include="..\..\XIVFleetCompanion\SalvageBroughtBack.cs" Link="SalvageBroughtBack.cs" />
     <Compile Include="..\..\XIVFleetCompanion\ShoppingList.cs" Link="ShoppingList.cs" />
     <Compile Include="..\..\XIVFleetCompanion\Trends.cs" Link="Trends.cs" />
     <Compile Include="..\..\XIVFleetCompanion\FleetEdits.cs" Link="FleetEdits.cs" />
@@ -54,6 +55,9 @@
     <Compile Include="..\..\XIVFleetCompanion\MetricWriter.cs" Link="MetricWriter.cs" />
     <Compile Include="..\..\XIVFleetCompanion\HistoryThinning.cs" Link="HistoryThinning.cs" />
     <Compile Include="..\..\XIVFleetCompanion\FcPointsCleanup.cs" Link="FcPointsCleanup.cs" />
+    <Compile Include="..\..\XIVFleetCompanion\SharedSync.cs" Link="SharedSync.cs" />
+    <Compile Include="..\..\XIVFleetCompanion\PcNotes.cs" Link="PcNotes.cs" />
+    <Compile Include="..\..\XIVFleetCompanion\ColumnCatalog.cs" Link="ColumnCatalog.cs" />
     <Compile Include="..\..\XIVFleetCompanion\FleetWriter.File.cs" Link="FleetWriter.File.cs" />
     <Compile Include="..\..\XIVFleetCompanion\DetailsWriter.File.cs" Link="DetailsWriter.File.cs" />
     <Compile Include="..\..\XIVFleetCompanion\FileDatabase.cs" Link="FileDatabase.cs" />
@@ -74,6 +78,8 @@
     <None Include="parts-fixture.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Canned Universalis listings and the app's live market answers (the app's tests/market-fixture.js). -->
     <None Include="market-fixture.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Made-up voyages and the app's salvage brought back (the app's tests/salvage-brought-back-fixture.js). -->
+    <None Include="salvage-brought-back-fixture.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Made-up fleets and game data, and the app's Subs route answers (the app's tests/db/routes-fixture.js), for SubRoutes. -->
     <None Include="routes-fixture.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Made-up game data and the app's Sub Calculator answers (the app's tests/db/calculator-fixture.js), for SubCalculator. -->

@@ -11,7 +11,7 @@ namespace XIVFleetCompanion.Windows;
 
 // 2.x, the rest of the tabs: the Roster, Retainers, PCs, Free Companies and Inventory pages, from the database's views
 // (FleetReader). Each reads every minute while it's shown, in the app's order (the Roster's for characters), and has
-// the app's table controls (FleetTable: sorting, Reset Sort, Columns, Group by account). The Roster order, gear targets
+// the app's table controls (FleetTable: sorting, Reset Sorting, Columns, Group by account). The Roster order, gear targets
 // and removing a PC can be changed here too (MainWindow.Edits.cs); removing a character stays in the app.
 public partial class MainWindow
 {
@@ -20,7 +20,7 @@ public partial class MainWindow
     private string fcsFilter = "";
 
     private FleetTable<RosterRow>? rosterTable;
-    private FleetTable<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check)>? retainersTable;
+    private FleetTable<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check, List<FleetReader.GearSlot> Slots)>? retainersTable;
     private FleetTable<PcRow>? pcsTable;
     private FleetTable<FcRow>? fcsTable;
 
@@ -146,7 +146,8 @@ public partial class MainWindow
         // "Synced by" is usually the same for a whole account: said once, in its band (the column is still there).
         var by = rows.Select(c => FleetReader.SyncedBy(c.LoginPc, c.LoginLabel)).Distinct().ToList();
         return by.Count == 1 && by[0] != "—" ? $"synced by {by[0]}" : null;
-    });
+    })
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world", "x_gil", "x_ceruleum", "x_repair_kits", "x_retainers", "x_submarines", "x_last_synced", "x_house", "x_fc_name", "x_fc_points");
 
     private void DrawRoster()
     {
@@ -167,14 +168,16 @@ public partial class MainWindow
         if (roster == null) return;
         if (ImGui.Button("Change order##roster")) rosterOrderDraft = FleetOrder.Roster(roster, c => c.SortIndex, c => c.Character).ToList();
         Hover("Move characters up or down in the Character Roster order (used everywhere" + (WithApp ? ", in the game and the app)." : ")."));
-        RosterTable.Draw(roster.Where(c => Matches(rosterFilter, c.Character, c.World, c.Account, c.FcName)).ToList());
+        var shownRoster = roster.Where(c => Matches(rosterFilter, c.Character, c.World, c.Account, c.FcName)).ToList();
+        if (shownRoster.Count == 0 && roster.Count > 0) { Ui.Text("Nothing matches."); return; }
+        RosterTable.Draw(shownRoster);
     }
 
     // ---- Retainers ----
 
-    private readonly Memo<List<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check)>> retainerRowsShown = new();
-    private FleetTable<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check)> RetainersTable => retainersTable ??=
-        new FleetTable<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check)>("retainers", plugin.Configuration, new List<FleetColumn<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check)>>
+    private readonly Memo<List<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check, List<FleetReader.GearSlot> Slots)>> retainerRowsShown = new();
+    private FleetTable<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check, List<FleetReader.GearSlot> Slots)> RetainersTable => retainersTable ??=
+        new FleetTable<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check, List<FleetReader.GearSlot> Slots)>("retainers", plugin.Configuration, new List<FleetColumn<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check, List<FleetReader.GearSlot> Slots)>>
     {
         new("retainer", "Retainer", x => Ui.Text(x.R.Name), x => x.R.Name, Locked: true),
         // The owner once, on their first retainer (while the table isn't sorted by a column).
@@ -199,8 +202,8 @@ public partial class MainWindow
             // Green when the gear meets the retainer's gear target, amber when it falls short, plain with no target.
             var meets = x.Check == "meets" ? Green : x.Check == "short" ? Amber : (Vector4?)null;
             if (x.Ilvl.HasValue) TableCells.Right(x.Ilvl.Value.ToString("0.0", CultureInfo.CurrentCulture), meets); else Colored(Dim, "—");
-            if (x.Check != null) Hover(x.Check == "meets" ? "Every slot meets the gear target." : "Short of the gear target" + (WithApp ? ": the app's Retainers tab shows which slots (hover Avg ilvl there)." : "."));
             if (!x.R.ItemsSeen) Hover("Allagan Tools hasn't seen this retainer's items yet: open it at a summoning bell on a PC running the plugin.");
+            else GearHover(x.R, x.Job, x.Slots);
         }, x => x.Ilvl ?? 0, x => x.Ilvl == null),
         new("venture", "Venture type", x => Ui.Text(x.Venture.Length > 0 ? x.Venture : "—"), x => x.Venture, x => x.Venture.Length == 0),
         // Status: done first, then the soonest done; idle last either way.
@@ -218,7 +221,8 @@ public partial class MainWindow
             }
         }, x => x.R.VentureEndsAt, x => !x.R.HasVenture || x.R.VentureEndsAt <= 0),
         new("target", "Gear target", x => TargetCell(x.R), x => $"{x.R.TargetMode} {x.R.TargetValue:D4}", x => x.R.TargetMode == null),
-    }, x => x.R.Account, "retainers", runKey: x => $"{x.R.Owner}@{x.R.World}");
+    }, x => x.R.Account, "retainers", runKey: x => $"{x.R.Owner}@{x.R.World}")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.R.OwnerCid.ToString(CultureInfo.InvariantCulture), "x_world");
 
     // A class's colour by its role (tanks blue, healers green, damage red, a base class lighter); null for gatherers,
     // crafters, or with colour blind status colours.
@@ -249,8 +253,17 @@ public partial class MainWindow
         var unseen = read.Retainers.Count(r => !r.ItemsSeen);
         if (unseen > 0)
         {
-            Colored(Amber, $"{unseen} retainer{(unseen == 1 ? "'s" : "s'")} items {(unseen == 1 ? "hasn't" : "haven't")} been seen yet (hover Avg ilvl for which).");
-            Hover("Allagan Tools only knows a retainer's items once it has been opened at a summoning bell on a PC running the plugin.");
+            // As the app's: what it means and what to do, and which retainers (folded).
+            using (ImRaii.PushColor(ImGuiCol.Text, Amber))
+                Ui.Wrapped($"{unseen} retainer{(unseen == 1 ? "'s" : "s'")} items {(unseen == 1 ? "hasn't" : "haven't")} been seen yet, so Where Is It?, the Shopping " +
+                           $"List and salvage counts leave them out. Open {(unseen == 1 ? "it" : "each")} at a summoning bell on a PC running the plugin.");
+            if (ImGui.TreeNode($"Which retainer{(unseen == 1 ? "" : "s")}##unseenRetainers"))
+            {
+                foreach (var r in read.Retainers.Where(r => !r.ItemsSeen))
+                    Ui.Text($"{r.Name} ({(r.Owner.Length > 0 ? r.Owner : "unknown character")}{(r.World.Length > 0 ? $" @ {r.World}" : "")})");
+                Colored(Dim, "Check what I can see (/xivfleet check) shows what each PC can see.");
+                ImGui.TreePop();
+            }
         }
         // In the Roster's order (each owner's place in it), then hiring order, as the app.
         // Worked out again only when a new read comes or the search changes (800 retainers' gear is a lot to look up every frame).
@@ -259,14 +272,77 @@ public partial class MainWindow
             {
                 var job = GameNames.Job(r.Job);
                 var items = read.Gear.TryGetValue(r.RetainerId, out var worn) ? worn : null;
-                var pieces = (items ?? new List<int>()).Select(i => GameNames.Gear(i, job)).OfType<FleetReader.GearPiece>().ToList();
+                var pieces = (items ?? new List<WornItem>()).Select(i => GameNames.Gear(i.ItemId, job)).OfType<FleetReader.GearPiece>().ToList();
+                var shown = (items ?? new List<WornItem>()).Select(i => GameNames.Worn(i, job)).ToList();
                 return (R: r, Job: job, Venture: GameNames.Venture(r.VentureId),
-                    Ilvl: items != null ? FleetReader.AverageItemLevel(items, GameNames.ItemLevel) : null,
-                    Check: FleetReader.GearCheck(job, r.TargetMode, r.TargetValue, pieces));
+                    Ilvl: items != null ? FleetReader.AverageItemLevel(items.Select(i => i.ItemId), GameNames.ItemLevel) : null,
+                    Check: FleetReader.GearCheck(job, r.TargetMode, r.TargetValue, pieces),
+                    Slots: FleetReader.GearSlots(job, r.TargetMode, r.TargetValue, shown));
             })
             .Where(x => Matches(retainersFilter, x.R.Owner, x.R.Name, x.R.Account, x.Job, x.Venture))
             .ToList(), read, retainersFilter);
+        if (read.Retainers.Count == 0) { Ui.Text("No retainers found."); return; }
+        if (rows.Count == 0 && read.Retainers.Count > 0) { Ui.Text("Nothing matches."); return; }
         RetainersTable.Draw(rows);
+    }
+
+    // The Avg ilvl hover, as the app's: each slot with its item, item level and how it does against the gear target.
+    // The app's second hover (gear suggestions on a slot that falls short) can't be reached inside a tooltip, so a click
+    // opens the same table in a popup, where hovering a slot's status shows them.
+    private void GearHover(RetainerRow r, string job, List<FleetReader.GearSlot> slots)
+    {
+        if (slots.Count == 0) return;
+        var popupId = $"gear##{r.RetainerId}";
+        var suggest = slots.Any(x => FleetReader.CanSuggest(x, r.TargetMode, r.TargetValue));
+        if (ImGui.IsItemHovered())
+        {
+            using var tip = ImRaii.Tooltip();
+            GearSlotTable(r, job, slots, popup: false);
+            if (suggest) Colored(Dim, "Click for gear suggestions.");
+        }
+        if (ImGui.IsItemClicked()) ImGui.OpenPopup(popupId);
+        using var popup = ImRaii.Popup(popupId);
+        if (!popup) return;
+        Ui.Text($"{r.Name}'s gear");
+        GearSlotTable(r, job, slots, popup: true);
+        if (suggest) Colored(Dim, "Hover a slot's status for gear suggestions.");
+    }
+
+    private readonly Dictionary<(string, string?, int?, bool, string), List<FleetReader.GearItem>> gearSuggestions = new();
+
+    private void GearSlotTable(RetainerRow r, string job, List<FleetReader.GearSlot> slots, bool popup)
+    {
+        using var table = ImRaii.Table($"##gearSlots{r.RetainerId}{(popup ? "p" : "t")}", 4, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.PadOuterX);
+        if (!table) return;
+        foreach (var h in new[] { "Slot", "Item", "ilvl", "Status" }) ImGui.TableSetupColumn(h);
+        ImGui.TableHeadersRow();
+        foreach (var slot in slots)
+        {
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn(); Ui.Text(slot.Label);
+            ImGui.TableNextColumn(); Ui.Text(slot.ItemName ?? "Empty");
+            ImGui.TableNextColumn(); Ui.Text(slot.LevelItem?.ToString(CultureInfo.CurrentCulture) ?? "—");
+            ImGui.TableNextColumn();
+            var color = slot.Status == "OK" ? Green : slot.Status is "Mismatch" or "Wrong Job" or "Empty" ? Red : Dim;
+            Colored(color, slot.Status ?? "—");
+            if (!popup || !FleetReader.CanSuggest(slot, r.TargetMode, r.TargetValue) || !ImGui.IsItemHovered()) continue;
+            var key = (job, r.TargetMode, r.TargetValue, r.OnlyCrafted, slot.Label);
+            if (!gearSuggestions.TryGetValue(key, out var found))
+                gearSuggestions[key] = found = FleetReader.GearSuggestions(GameNames.GearItems(job), r.TargetMode, r.TargetValue, r.OnlyCrafted, slot.Label);
+            using var tip = ImRaii.Tooltip();
+            if (found.Count == 0) { Colored(Dim, "No eligible gear found."); continue; }
+            using var list = ImRaii.Table("##gearSuggest", 3, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.PadOuterX);
+            if (!list) continue;
+            foreach (var h in new[] { "Item", "Level", "ilvl" }) ImGui.TableSetupColumn(h);
+            ImGui.TableHeadersRow();
+            foreach (var g in found)
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn(); Ui.Text(g.Name);
+                ImGui.TableNextColumn(); Ui.Text(g.LevelEquip.ToString(CultureInfo.CurrentCulture));
+                ImGui.TableNextColumn(); Ui.Text(g.LevelItem.ToString(CultureInfo.CurrentCulture));
+            }
+        }
     }
 
     // ---- PCs ----
@@ -333,15 +409,18 @@ public partial class MainWindow
         RefreshButton();
         ImGui.SameLine();
         PcsTable.DrawControls();
-        ImGui.SameLine();
-        Colored(Dim, WithApp ? "Each game (PC and account label), as of its last sync." : "Each game on this PC that syncs (by account label), as of its last sync.");
+        Note((WithApp ? "Each PC running the plugin, per account label, as of its last sync." : "Each game on this PC that syncs, per account label, as of its last sync.")
+            + " \"Check what I can see\" (/xivfleet check) on a PC also shows its result here. A PC no longer used can be removed with the Remove button beside it.");
         ReadLine(reader.Pcs, FleetReader.ListsEvery);
         EditLine();
+        SharedSyncWarning();
         var pcs = reader.Pcs.Data;
         if (pcs == null) return;
+        PcsNotes(pcs, reader.PcNotesRead.Data);
         if (pcs.Count == 0)
         {
-            Ui.Wrapped("No PC has reported yet. Each game reports here at its next sync.");
+            Ui.Wrapped("No PC has reported yet. Each one appears here at its next sync.");
+            UnreportedNote(reader.PcNotesRead.Data);
             return;
         }
         var checks = pcs.Where(p => p.CheckText != null).ToList();
@@ -363,6 +442,90 @@ public partial class MainWindow
                     Ui.Wrapped(line.TrimEnd('\r'));
             }
         }
+        UnreportedNote(reader.PcNotesRead.Data);
+    }
+
+    private void AmberWrapped(string text)
+    {
+        using (ImRaii.PushColor(ImGuiCol.Text, Amber))
+            Ui.Wrapped(text);
+    }
+
+    // The notes above the PCs table, as the app's: games with no account label, characters no game syncs, the database
+    // moved here (and which games haven't switched over), and games whose plugin is too old.
+    private void PcsNotes(List<PcRow> pcs, PcNotes.Notes? notes)
+    {
+        var now = DateTime.Now;
+        var noLabel = pcs.Count(p => p.Account.Length == 0);
+        if (noLabel > 0)
+            AmberWrapped($"{noLabel} game{(noLabel == 1 ? " has" : "s have")} no account label, so Fleet Companion can't tell which account " +
+                         $"{(noLabel == 1 ? "it syncs" : "they sync")} or spot two games syncing the same character. In each game's Fleet Companion " +
+                         "plugin settings, fill in Account Label, for example with the account's name.");
+        if (notes is { Skips.Count: > 0 } n)
+        {
+            var one = n.Skips.Count == 1;
+            AmberWrapped($"{(one ? "1 character isn't" : $"{n.Skips.Count} characters aren't")} synced by any game: " +
+                         string.Join("; ", n.Skips.Select(c => $"{c.Name} ({c.World}, last logged in on {(c.Label.Length > 0 ? c.Label : "(no label)")} on {c.Pc})")) +
+                         $". Only the game a character last logged in on syncs it, and {(one ? "that game is" : "those games are")} syncing without " +
+                         $"{(one ? "it" : "them")}, usually because its AutoRetainer no longer has {(one ? "it" : "them")}. Log in as {(one ? "it" : "each")} " +
+                         $"once on the game that should sync {(one ? "it" : "them")}.");
+        }
+        if (notes?.Moved is { } moved)
+        {
+            if (moved.Waiting.Count > 0)
+                AmberWrapped($"The database moved here from {moved.From} {FleetReader.Ago(moved.At, now)}. Still to switch over: {string.Join(", ", moved.Waiting)}. " +
+                             $"Each switches by itself at its next sync, while {moved.From} is still on. A PC that's no longer used can be removed with the × beside its name.");
+            else if (now - moved.At < TimeSpan.FromDays(14))
+                Colored(Dim, $"The database moved here from {moved.From} {FleetReader.Ago(moved.At, now)}, and every PC has switched over. The old copy on " +
+                             $"{moved.From} isn't used any more; you can remove it there (the app's Settings → Database → Leftovers from moving the database).");
+        }
+        var tooOld = pcs.Where(p => FleetReader.CompareVersions(p.PluginVersion, PcNotes.MinPluginVersion) < 0).ToList();
+        if (tooOld.Count > 0)
+            AmberWrapped($"Update the plugin on {string.Join(", ", tooOld.Select(p => p.Account.Length > 0 ? $"{p.Pc} ({p.Account})" : p.Pc))}. " +
+                         $"Fleet Companion needs plugin {PcNotes.MinPluginVersion} or newer; some columns stay empty until then. In the game: type /xlplugins, " +
+                         "open Installed Plugins, and update XIV Fleet Companion.");
+    }
+
+    // Accounts whose characters sync but no game has reported for, at the foot (as the app's).
+    private void UnreportedNote(PcNotes.Notes? notes)
+    {
+        if (notes is not { Unreported.Count: > 0 } n) return;
+        var now = DateTime.Now;
+        AmberWrapped("No PC has reported for: " + string.Join(", ", n.Unreported.Select(a =>
+            $"{(a.Account.Length > 0 ? a.Account : "no account label")} ({a.Characters} character{(a.Characters == 1 ? "" : "s")}, last synced {(a.LastSynced is DateTime at ? FleetReader.Ago(at, now) : "never")})")) +
+            $". {(n.Unreported.Count == 1 ? "Its PC runs" : "Their PCs run")} a plugin older than 0.10.0.");
+    }
+
+    // Characters synced by more than one game (SharedSync), as the app's warning on its Summary and PCs pages: which,
+    // why, and the two ways to fix it.
+    private void SharedSyncWarning()
+    {
+        var shared = reader.SharedSync.Data;
+        if (shared == null || shared.Count == 0) return;
+        string Line(SharedSync.Character c)
+        {
+            var row = long.TryParse(c.Cid, out var cid) ? RosterOf(cid) : null;
+            var name = row != null && row.Character.Length > 0 ? row.Character : $"Character {c.Cid}";
+            var world = row != null && row.World.Length > 0 ? $" ({row.World})" : "";
+            return $"{name}{world}: {string.Join(" and ", c.Labels.Select(l => l.Length > 0 ? l : "(no label)"))}";
+        }
+        var one = shared.Count == 1;
+        ImGui.Spacing();
+        Colored(Amber, one ? $"{Line(shared[0])}." : $"{shared.Count} characters are synced by more than one game.");
+        Ui.Wrapped($"{(one ? "This character is synced by more than one game. " : "")}Each game overwrites the other's subs and account label for {(one ? "it" : "them")}, " +
+                   $"usually because one game's AutoRetainer still has an old copy of {(one ? "it" : "them")}. To fix it:");
+        Ui.Wrapped($"1. Log in as {(one ? "the character" : "each character")} once on the game that plays it. From then on, only the game a character last " +
+                   "logged in on syncs it, so the old copy is left alone.");
+        Ui.Wrapped($"2. If you'd rather not wait, tidy AutoRetainer on the game that doesn't play {(one ? "the character" : "a character")}: in AutoRetainer's " +
+                   "settings, open Advanced → Character Synchronization and click Prune deleted characters (AutoRetainer asks for the JustBackup plugin " +
+                   "first, so it can keep a backup).");
+        if (!one && ImGui.TreeNode("Which characters##sharedSync"))
+        {
+            foreach (var c in shared) Ui.Wrapped(Line(c));
+            ImGui.TreePop();
+        }
+        Colored(Dim, $"This goes away once {(one ? "its label has" : "their labels have")} stopped switching for {XIVFleetCompanion.SharedSync.WindowDays} days.");
+        ImGui.Spacing();
     }
 
     // ---- Free Companies ----
@@ -402,7 +565,8 @@ public partial class MainWindow
                 ? $"Last entered {f.LastEntered.Value:g}. The game can demolish a house after 45 days without a member entering{(f.DemolitionInDays is int left ? $" ({left} days left)" : "")}."
                 : "FC Tracker has no date for this house yet.");
         }, f => f.HasHouse ? f.HouseDays ?? 9999 : -1, f => !f.HasHouse),
-    }, f => f.Account, "Free Companies");
+    }, f => f.Account, "Free Companies")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Fc, r => r.FcId.ToString(CultureInfo.InvariantCulture));
 
     private void DrawFcs()
     {
@@ -420,6 +584,8 @@ public partial class MainWindow
             Ui.Wrapped("No Free Companies yet. They appear once FC Tracker has seen them on a PC running the plugin.");
             return;
         }
-        FcsTable.Draw(fcs.Where(f => Matches(fcsFilter, f.Name, f.Leader, f.Account, f.House, GameNames.World(f.HomeWorld))).ToList());
+        var shownFcs = fcs.Where(f => Matches(fcsFilter, f.Name, f.Leader, f.Account, f.House, GameNames.World(f.HomeWorld))).ToList();
+        if (shownFcs.Count == 0) { Ui.Text("Nothing matches."); return; }
+        FcsTable.Draw(shownFcs);
     }
 }

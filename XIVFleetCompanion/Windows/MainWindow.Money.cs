@@ -59,7 +59,8 @@ public partial class MainWindow
         new("standard", "Standard Salvage", s => { RightNumber(s.Standard); SalvageBreakdown(s, true); }, s => s.Standard),
         new("extravagant", "Extravagant Salvage", s => { RightNumber(s.Extravagant); SalvageBreakdown(s, false); }, s => s.Extravagant),
         new("gil", "Value", s => GilCell(s.Gil), s => s.Gil),
-    }, s => s.Account, "characters");
+    }, s => s.Account, "characters")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world");
 
     private void DrawSalvage()
     {
@@ -69,18 +70,35 @@ public partial class MainWindow
         SalvageTable.DrawControls();
         FilterBox(ref salvageFilter, "salvage");
         ReadLine(reader.Salvage, FleetReader.MoneyEvery);
-        TrendCardSection("Salvage value, whole fleet (gil)", "salvage_value");
         var salvage = reader.Salvage.Data;
         if (salvage == null) return;
         var rows = salvage.Where(s => Matches(salvageFilter, s.Character, s.World, s.Account)).ToList();
         // The fleet's total first, as the app's Summary tile (the characters shown, when a filter is typed).
         ImGui.Spacing();
         GilLine("Fleet-Wide Salvage Total:", rows.Sum(s => s.Gil), rows.Count < salvage.Count ? " (the characters shown)" : "");
+        BroughtBackLines(full: true);
         ImGui.Separator();
         Ui.Text($"{Number(rows.Sum(s => s.Standard))} standard, {Number(rows.Sum(s => s.Extravagant))} extravagant");
         Colored(Dim, "Salvage in bags, retainers and saddlebags, and in the FC chest (counted on one member), at the fixed salvage prices.");
+        TrendCardSection("Salvage value, whole fleet (gil)", "salvage_value");
         if (rows.Count == 0) { Ui.Text(salvage.Count == 0 ? "No salvage held." : "Nothing matches."); return; }
         SalvageTable.Draw(rows);
+    }
+
+    // Salvage brought back (SalvageBroughtBack), as the app's: dimmed where the app's is in a smaller font, each month on
+    // hover. full: the Salvage page's, with the pieces and voyages and a figure per account; else the Summary's.
+    private void BroughtBackLines(bool full)
+    {
+        if (reader.BroughtBack.Data?.Value is not { } back) return;
+        ImGui.BeginGroup();
+        if (full)
+            Runs(T($"Brought back since {back.SinceText}: ", Dim), GilRun(back.Gil),
+                T($", {Number(back.Pieces)} piece{(back.Pieces == 1 ? "" : "s")} from {Number(back.Voyages)} voyage{(back.Voyages == 1 ? "" : "s")}.", Dim));
+        else
+            Runs(T($"Brought back since {back.SinceText}: ", Dim), GilRun(back.Gil));
+        ImGui.EndGroup();
+        Hover(back.MonthsText);
+        if (full && back.AccountsLine is { } accounts) Colored(Dim, accounts);
     }
 
     private FleetTable<IncomeRow> IncomeTable => incomeTable ??= new FleetTable<IncomeRow>("income", plugin.Configuration, new List<FleetColumn<IncomeRow>>
@@ -127,7 +145,8 @@ public partial class MainWindow
             var text = $"{SubRoutes.Round(sh * 100):0}%";
             if (sh < 0.75) TableCells.Right(text, Red); else if (sh < 0.9) TableCells.Right(text, Amber); else TableCells.Right(text);
         }, c => Share(c) ?? double.MinValue, c => Share(c) == null),
-    }, c => c.Account, "characters");
+    }, c => c.Account, "characters")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world");
 
     // Real net a day less expected (null without enough history or nothing expected).
     private double? Difference(IncomeRow c) => c.Enough && ExpectedOf(c.Cid)?.Expected is double e ? c.PerDay - e : null;
@@ -135,8 +154,10 @@ public partial class MainWindow
     // Real net a day against expected (null without enough history or nothing expected).
     private double? Share(IncomeRow c) => c.Enough && ExpectedOf(c.Cid)?.Expected is double e && e > 0 ? c.PerDay / e : null;
 
-    private FleetTable<FleetReader.VentureSummary> VenturesTable => venturesTable ??= new FleetTable<FleetReader.VentureSummary>("ventureIncome", plugin.Configuration, VentureColumns(false), v => v.Account, "characters");
-    private FleetTable<FleetReader.VentureSummary> VenturesLiveTable => venturesLiveTable ??= new FleetTable<FleetReader.VentureSummary>("ventureIncomeLive", plugin.Configuration, VentureColumns(true), v => v.Account, "characters");
+    private FleetTable<FleetReader.VentureSummary> VenturesTable => venturesTable ??= new FleetTable<FleetReader.VentureSummary>("ventureIncome", plugin.Configuration, VentureColumns(false), v => v.Account, "characters")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world");
+    private FleetTable<FleetReader.VentureSummary> VenturesLiveTable => venturesLiveTable ??= new FleetTable<FleetReader.VentureSummary>("ventureIncomeLive", plugin.Configuration, VentureColumns(true), v => v.Account, "characters")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world");
 
     // With live prices, the rewards a day at the market price on the character's world, data center and region too.
     private List<FleetColumn<FleetReader.VentureSummary>> VentureColumns(bool live) => new List<FleetColumn<FleetReader.VentureSummary>>
@@ -162,18 +183,27 @@ public partial class MainWindow
         ReadLine(reader.Income, FleetReader.MoneyEvery);
         var income = reader.Income.Data;
         if (income == null) return;
+        // Above the tabs, as the app: it's the window for all three.
+        IncomeWindowEditor(income.WindowDays);
+        // What do you run? (Settings): the tabs for what isn't run are left out, as in the app.
+        var subsOn = reader.Settings.Data?.UsesSubs ?? true;
+        var retainersOn = reader.Settings.Data?.UsesRetainers ?? true;
         using var tabs = ImRaii.TabBar("##incomeTabs");
         if (!tabs) return;
-        using (var tab = ImRaii.TabItem("Subs"))
+        if (subsOn)
         {
-            if (tab) DrawSubIncome(income);
+            using (var tab = ImRaii.TabItem("Subs"))
+            {
+                if (tab) DrawSubIncome(income);
+            }
+            using (var tab = ImRaii.TabItem("Loot per Voyage"))
+            {
+                if (tab) DrawLoot(income);
+            }
         }
-        using (var tab = ImRaii.TabItem("Loot per voyage"))
+        if (retainersOn)
         {
-            if (tab) DrawLoot(income);
-        }
-        using (var tab = ImRaii.TabItem("Retainer ventures"))
-        {
+            using var tab = ImRaii.TabItem("Retainer Ventures");
             if (tab) DrawVentureIncome(income);
         }
     }
@@ -183,8 +213,8 @@ public partial class MainWindow
         var counted = income.Characters.Where(c => c.Enough).ToList();
         var notEnough = income.Characters.Count - counted.Count;
         HeadingRuns(T("Fleet real net per day: "), GilRun(counted.Sum(c => c.PerDay)));
+        TableExportUi.Heading = ""; // the app's is a card, not a heading, so its table is named "Income"
         Runs(GilRun(counted.Sum(c => c.SalvagePerDay), ""), T(" salvage − ", Dim), GilRun(counted.Sum(c => c.KitPerDay), ""), T($" repairs, over the last {income.WindowDays} days.", Dim));
-        IncomeWindowEditor(income.WindowDays);
         Ui.Wrapped("Salvage: every piece that came into a character's bags or retainers, at its vendor price (selling or moving it is not counted).");
         if (income.KitCost > 0) Runs(T("Repairs: repair kits used at "), GilRun(income.KitCost), T(" each."));
         else Ui.Wrapped("Repairs: set the repair kit price on the Supplies page" + (WithApp ? " (here or in the app)" : "") + " to count them.");
@@ -319,7 +349,7 @@ public partial class MainWindow
         if (subs.Count == 0) Ui.Text("Nothing matches.");
         // Both tables as tall as their rows, the page scrolling (else the first takes all the height and By route can't be seen).
         else subTable.Draw(FleetOrder.Roster(subs, s => s.SortIndex ?? int.MaxValue, s => s.Character ?? ""), fitRows: true);
-        Heading("By route");
+        Heading("By Route");
         Colored(Dim, "Each route's voyages, best gil a voyage first.");
         var routeTable = live ? lootRoutesLiveTable ??= new FleetTable<LootRoute>("lootRoutesLive", plugin.Configuration, LootRouteColumns(true))
                               : lootRoutesTable ??= new FleetTable<LootRoute>("lootRoutes", plugin.Configuration, LootRouteColumns(false));
@@ -330,9 +360,10 @@ public partial class MainWindow
     private void DrawVentureIncome(IncomeRead income)
     {
         var ventures = FleetOrder.Roster(marketCache.VentureSummaries(income.Ventures, income.WindowDays, VendorPrice), v => v.SortIndex, v => v.Character);
-        HeadingRuns(T("Retainer ventures: "), GilRun(ventures.Sum(v => v.PerDay)), T(" a day"));
+        HeadingRuns(T("Retainer Ventures: "), GilRun(ventures.Sum(v => v.PerDay)), T(" a day"));
         Colored(Dim, $"Venture rewards AutoRetainer recorded over the last {income.WindowDays} days, at what a vendor pays (items are often worth more on the market board).");
-        Runs(T($"{Number(ventures.Sum(v => (long)v.Rewards))} rewards, ", Dim), GilRun(ventures.Sum(v => v.Gil)), T(".", Dim));
+        var rewards = ventures.Sum(v => (long)v.Rewards);
+        Runs(T($"{Number(rewards)} reward{(rewards == 1 ? "" : "s")}, ", Dim), GilRun(ventures.Sum(v => v.Gil)), T(".", Dim));
         ventureMarket = VentureMarketPerDay(income.Ventures, income.WindowDays);
         if (ventureMarket != null)
             Runs(new[] { T("At market prices: ", Dim) }.Concat(Universalis.Scopes.SelectMany((s, i) => new[] { T(i > 0 ? ", " : "", Dim), GilRun(ventureMarket.Values.Sum(v => v[s]), ""),

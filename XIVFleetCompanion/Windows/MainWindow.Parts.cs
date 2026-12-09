@@ -1,6 +1,8 @@
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility.Raii;
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace XIVFleetCompanion.Windows;
@@ -39,16 +41,16 @@ public partial class MainWindow
         return needs;
     }
     private FleetTable<PartNeed>? partsTable;
-    private FleetTable<(string Slot, string Needed, int Count)>? partsCraftTable;
+    private FleetTable<(string Slot, string Needed, int Count, int Ahead)>? partsCraftTable, partsCraftAheadTable;
 
     // Where a part comes from, as the app's Status: a spare, another sub's old part, or crafting.
     private static string PartStatus(PartNeed n) =>
-        n.RecycledFrom != null ? $"Reuse: {n.SpareLocation}" : n.SpareLocation != null ? $"Spare: {n.SpareLocation}" : "Needs crafting";
+        n.RecycledFrom != null ? $"Reuse: {n.SpareLocation}" : n.SpareLocation != null ? $"Spare: {n.SpareLocation}" : "Needs Crafting";
 
     private FleetTable<PartNeed> PartsTable => partsTable ??= new FleetTable<PartNeed>("parts", plugin.Configuration, new List<FleetColumn<PartNeed>>
     {
         // The character once, on its first part (while the table isn't sorted by a column).
-        new("character", "Character", n => { if (!PartsTable.SameAsAbove) CharacterCell(n.Character, n.World); }, n => n.Character),
+        new("character", "Character", n => { if (!PartsTable.SameAsAbove) CharacterCell(n.Character, n.World); }, n => n.Character, Locked: true),
         new("account", "Account", n => Ui.Text(n.Account.Length > 0 ? n.Account : "—"), n => n.Account, Hidden: true),
         new("sub", "Sub", n => Ui.Text(n.SubName), n => n.SubName, Locked: true),
         new("rank", "Rank", n =>
@@ -59,31 +61,44 @@ public partial class MainWindow
         // The class, then the slot ("Shark Hull").
         new("needed", "Needed", n => Ui.Text(n.Needed), n => n.Needed),
         new("slot", "Slot", n => Ui.Text(n.Slot), n => System.Array.IndexOf(PartsPlanner.Slots, n.Slot)),
-        // Look ahead: when a build coming up is due (needed now: blank).
+        // Look ahead: when a build coming up is due, "in 4d 2h (Thu, Oct 23)", or "now" (as the app's).
         new("due", "Due", n =>
         {
-            if (n.DueAt is not double due) return;
-            Colored(Dim, TimeUntil(due, NowMs));
-            Hover($"Its next build (rank {n.Rank}), due about {LocalDate(due)}: the Subs page's Next build.");
+            if (n.DueAt is not double due) { Ui.Text("now"); Hover("Needed for the build it should have at its rank now."); return; }
+            var until = TimeUntil(due, NowMs);
+            var date = DateTime.UnixEpoch.AddMilliseconds(due).ToLocalTime().ToString("ddd, MMM d", CultureInfo.CurrentCulture);
+            Ui.Text(until == "now" ? "now" : $"{until} ({date})");
+            Hover($"For its next build at rank {n.Rank} (the Subs page's Next build)" + (until == "now" ? ", which it can switch to already."
+                : $", about {date}. An estimate: see Next rank forecasts on the Subs page for how close these come."));
         }, n => n.DueAt ?? 0),
         // Covered (a spare, or another sub's old part) in green, to craft in amber.
         new("status", "Status", n =>
         {
-            if (n.ToCraft) Colored(Amber, "Needs crafting");
+            if (n.ToCraft) Colored(Amber, "Needs Crafting");
             else
             {
                 Colored(Green, PartStatus(n));
                 if (n.RecycledFrom != null) Hover($"When {n.RecycledFrom} gets its new {n.Slot}, its old one can go on {n.SubName}.");
             }
         }, n => PartStatus(n)),
-    }, n => n.Account, "parts", runKey: n => $"{n.Cid}");
+    }, n => n.Account, "parts", runKey: n => $"{n.Cid}")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world");
 
-    private FleetTable<(string Slot, string Needed, int Count)> PartsCraftTable => partsCraftTable ??= new FleetTable<(string Slot, string Needed, int Count)>("partsCraft",
-        plugin.Configuration, new List<FleetColumn<(string Slot, string Needed, int Count)>>
+    private FleetTable<(string Slot, string Needed, int Count, int Ahead)> PartsCraftTable => partsCraftTable ??= new FleetTable<(string Slot, string Needed, int Count, int Ahead)>("partsCraft",
+        plugin.Configuration, new List<FleetColumn<(string Slot, string Needed, int Count, int Ahead)>>
         {
             new("needed", "Class needed", x => Ui.Text(x.Needed), x => x.Needed, Locked: true),
             new("slot", "Slot", x => Ui.Text(x.Slot), x => System.Array.IndexOf(PartsPlanner.Slots, x.Slot)),
             new("count", "Still needed", x => RightNumber(x.Count, Amber), x => x.Count),
+        });
+    // With Look ahead on: what is needed now and what builds coming up need, side by side (as the app's).
+    private FleetTable<(string Slot, string Needed, int Count, int Ahead)> PartsCraftAheadTable => partsCraftAheadTable ??= new FleetTable<(string Slot, string Needed, int Count, int Ahead)>("partsCraftAhead",
+        plugin.Configuration, new List<FleetColumn<(string Slot, string Needed, int Count, int Ahead)>>
+        {
+            new("needed", "Class needed", x => Ui.Text(x.Needed), x => x.Needed, Locked: true),
+            new("slot", "Slot", x => Ui.Text(x.Slot), x => System.Array.IndexOf(PartsPlanner.Slots, x.Slot)),
+            new("count", "Needed now", x => RightNumber(x.Count, Amber), x => x.Count),
+            new("ahead", "Coming up", x => RightNumber(x.Ahead, Amber), x => x.Ahead),
         });
 
     private void DrawParts()
@@ -117,16 +132,6 @@ public partial class MainWindow
 
         using var tabs = ImRaii.TabBar("##partsTabs");
         if (!tabs) return;
-        using (var tab = ImRaii.TabItem("Detail"))
-        {
-            if (tab)
-            {
-                PartsTable.DrawControls();
-                var rows = needs.Where(n => Matches(partsFilter, n.Character, n.World, n.Account, n.SubName, n.Slot, n.Needed, PartStatus(n))).ToList();
-                if (rows.Count == 0) Ui.Text(needs.Count == 0 ? "Nothing to change." : "Nothing matches.");
-                else PartsTable.Draw(FleetOrder.Roster(rows, n => n.SortIndex ?? int.MaxValue, n => n.Character));
-            }
-        }
         using (var tab = ImRaii.TabItem("Summary"))
         {
             if (tab)
@@ -135,9 +140,20 @@ public partial class MainWindow
                 if (craft.Count == 0) Ui.Text("Nothing needs crafting: every part needed is covered by a spare or another sub's old part.");
                 else
                 {
-                    PartsCraftTable.DrawControls();
-                    PartsCraftTable.Draw(craft);
+                    var table = partsAheadDays > 0 ? PartsCraftAheadTable : PartsCraftTable;
+                    table.DrawControls();
+                    table.Draw(craft);
                 }
+            }
+        }
+        using (var tab = ImRaii.TabItem("Detail"))
+        {
+            if (tab)
+            {
+                PartsTable.DrawControls();
+                var rows = needs.Where(n => Matches(partsFilter, n.Character, n.World, n.Account, n.SubName, n.Slot, n.Needed, PartStatus(n))).ToList();
+                if (rows.Count == 0) Ui.Text(needs.Count == 0 ? "Nothing to change." : "Nothing matches.");
+                else PartsTable.Draw(FleetOrder.Roster(rows, n => n.SortIndex ?? int.MaxValue, n => n.Character));
             }
         }
         // Everything to craft, gather or buy for those parts (Look ahead's too), less what the fleet holds.
