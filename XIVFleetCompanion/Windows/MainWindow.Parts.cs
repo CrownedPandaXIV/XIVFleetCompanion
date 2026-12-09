@@ -152,7 +152,7 @@ public partial class MainWindow
             {
                 PartsTable.DrawControls();
                 var rows = needs.Where(n => Matches(partsFilter, n.Character, n.World, n.Account, n.SubName, n.Slot, n.Needed, PartStatus(n))).ToList();
-                if (rows.Count == 0) Ui.Text(needs.Count == 0 ? "Nothing to change." : "Nothing matches.");
+                if (rows.Count == 0) Ui.Text(needs.Count == 0 ? (partsAheadDays > 0 ? "No needs found - every sub matches its target build, with no new build due in that time." : "No needs found - every sub matches its target build.") : "Nothing matches.");
                 else PartsTable.Draw(FleetOrder.Roster(rows, n => n.SortIndex ?? int.MaxValue, n => n.Character));
             }
         }

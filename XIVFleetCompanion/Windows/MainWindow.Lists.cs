@@ -91,7 +91,8 @@ public partial class MainWindow
             {
                 ImGui.SameLine();
                 Colored(Amber, "not synced");
-                Hover($"{behind / 60} h {behind % 60} min behind the rest of its account: unticked in the plugin, or its AutoRetainer no longer has it.");
+                // As the app's (its × is the Remove button here).
+                Hover($"Not synced for {Span(behind)} while the rest of its account is. Its data is as it was then. Untick it in the plugin and use Remove to remove it, or tick it again.");
             }
         }, c => c.Character, Locked: true),
         new("world", "World", c => Ui.Text(c.World), c => c.World, Hidden: true),
@@ -137,7 +138,7 @@ public partial class MainWindow
         {
             Ui.Text(FleetReader.SyncedBy(c.LoginPc, c.LoginLabel));
             Hover(c.LoginPc != null && c.LoggedInAt.HasValue
-                ? $"Last played in this game {c.LoggedInAt.Value:g}. Only this game syncs the character; others that have it leave it alone."
+                ? $"Last played {c.LoggedInAt.Value:g} on the PC or account that syncs it. Only that one syncs the character; others that have it leave it alone."
                 : "No login recorded yet: every game that has the character syncs it.");
         }, c => FleetReader.SyncedBy(c.LoginPc, c.LoginLabel), Hidden: true),
         new("remove", "Remove", RemoveCharacterCell, New: true),
@@ -362,8 +363,12 @@ public partial class MainWindow
         {
             var newest = reader.Pcs.Data?.Select(x => x.PluginVersion).Aggregate("0", (v, x) => FleetReader.CompareVersions(x, v) > 0 ? x! : v) ?? "0";
             var old = FleetReader.CompareVersions(p.PluginVersion, newest) < 0;
-            if (old) Colored(Amber, p.PluginVersion ?? "—"); else Ui.Text(p.PluginVersion ?? "—");
-            if (old) Hover($"Older than {newest} {(WithApp ? "on another PC" : "in another game on this PC")}: update it in /xlplugins there.");
+            // As the app: too old for the app (red, "(update)"), or older than another PC's (amber).
+            var tooOld = WithApp && FleetReader.CompareVersions(p.PluginVersion, PcNotes.MinPluginVersion) < 0;
+            var text = (p.PluginVersion ?? "—") + (tooOld ? " (update)" : "");
+            if (tooOld) Colored(Red, text); else if (old) Colored(Amber, text); else Ui.Text(text);
+            if (tooOld) Hover($"Too old for this app: update the plugin to {PcNotes.MinPluginVersion} or newer");
+            else if (old) Hover($"Older than {newest} {(WithApp ? "on another PC" : "in another game on this PC")}");
         }, p => string.Join(".", (p.PluginVersion ?? "").Split('.').Select(n => n.PadLeft(5, '0'))), p => p.PluginVersion == null),
         new("lastSync", "Last sync", p =>
             {
@@ -402,6 +407,9 @@ public partial class MainWindow
         }, p => p.Problems.Count),
         new("remove", "Remove", RemovePcCell, New: true),
     });
+
+    // A span as the app's formatSpan: minutes under an hour, hours under two days, then days.
+    private static string Span(int minutes) => minutes < 60 ? $"{Math.Max(0, minutes)} min" : minutes / 60 < 48 ? $"{minutes / 60} h" : $"{minutes / 60 / 24} days";
 
     private void DrawPcs()
     {
@@ -551,8 +559,8 @@ public partial class MainWindow
         {
             if (f.HasHouse) { if (f.House != null) Tinted(Palette.Address, f.House); else Colored(Dim, "—"); return; }
             var text = f.Eligibility ?? "—";
-            if (text == "Eligible") Colored(Green, text); else Ui.Text(text);
-            if (f.EligibleAt.HasValue) Hover($"Can bid on a house from {f.EligibleAt.Value:g} (30 days after it was founded), at rank 6 or higher.");
+            if (text == "Eligible") Colored(Green, text); else if (f.Eligibility == null) Colored(Dim, text); else Ui.Text(text);
+            if (f.EligibleAt.HasValue) Hover($"{f.EligibleAt.Value:g}");
         }, f => f.HasHouse ? 1 : 0),
         // Unknown dates sort as the oldest, since they are the ones to check.
         new("lastEntered", "Last entered", f =>
@@ -562,8 +570,8 @@ public partial class MainWindow
             var color = f.HouseLevel switch { "danger" or "unknown" => (Vector4?)Red, "warn" => Amber, _ => Green };
             if (color is Vector4 c) Colored(c, text); else Ui.Text(text);
             Hover(f.LastEntered.HasValue
-                ? $"Last entered {f.LastEntered.Value:g}. The game can demolish a house after 45 days without a member entering{(f.DemolitionInDays is int left ? $" ({left} days left)" : "")}."
-                : "FC Tracker has no date for this house yet.");
+                ? $"Last entered {f.LastEntered.Value:g}"
+                : "FC Tracker has no date for this house yet");
         }, f => f.HasHouse ? f.HouseDays ?? 9999 : -1, f => !f.HasHouse),
     }, f => f.Account, "Free Companies")
         .WithExtras(reader.Extras, ColumnCatalog.Subject.Fc, r => r.FcId.ToString(CultureInfo.InvariantCulture));

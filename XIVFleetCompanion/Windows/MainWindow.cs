@@ -582,6 +582,25 @@ public partial class MainWindow : Window, IDisposable
     private static (string, Vector4?) T(string text, Vector4? color = null) => (text, color);
     // "1,234 gil" (or with another ending) in gil's gold.
     private (string, Vector4?) GilRun(double gil, string ending = " gil") => ($"{Number((long)Math.Round(gil))}{ending}", Palette.Gil);
+    // The app's summary cards, side by side: each a dim label, a large figure and a dim note (pieces, gil in gold).
+    private static void SummaryCards(string id, params (string Label, (string, Vector4?)[] Value, (string, Vector4?)[]? Note)[] cards)
+    {
+        ImGui.Spacing();
+        using (var table = ImRaii.Table(id, cards.Length, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.PadOuterX))
+        {
+            if (table)
+                foreach (var (label, value, note) in cards)
+                {
+                    ImGui.TableNextColumn();
+                    Colored(softColor, label);
+                    ImGui.SetWindowFontScale(1.35f);
+                    Runs(value);
+                    ImGui.SetWindowFontScale(1f);
+                    if (note != null) Runs(note.Select(r => (r.Item1, r.Item2 ?? (Vector4?)softColor)).ToArray());
+                }
+        }
+        ImGui.Spacing();
+    }
     // A heading made of pieces (a gil amount in gold).
     private static void HeadingRuns(params (string Text, Vector4? Color)[] runs)
     {
@@ -1020,7 +1039,7 @@ public partial class MainWindow : Window, IDisposable
         new("status", "Status", sub =>
         {
             var status = FleetReader.SubStatus(sub.ReturnTime, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-            if (status == "Back") Colored(Green, status);
+            if (status == "Back") { Colored(Green, status); Hover("Back and waiting to be collected"); }
             else if (status == "In port") Colored(Dim, status);
             else Ui.Text(status);
         }, sub => sub.ReturnTime, sub => sub.ReturnTime <= 0),
@@ -1186,20 +1205,19 @@ public partial class MainWindow : Window, IDisposable
         if (rows.Count == 0) { Ui.Text("No characters with subs built yet."); return; }
         var target = rows[0].TargetDays;
         var credits = reader.Credits.Data;
-        Runs(("Fleet use per day: ", Dim), ($"{PerDay(rows.Sum(r => r.CeruleumPerDay ?? 0))} ceruleum · {PerDay(rows.Sum(r => r.RepairKitsPerDay ?? 0))} repair kits", null));
         var kits = rows.Sum(r => (long)r.RepairKitsRestock);
-        Runs(($"To last {target} days, buy: ", Dim), ($"{Number(rows.Sum(r => (long)r.CeruleumRestock))} ceruleum · {Number(kits)} repair kits", null));
-        if (credits != null)
-        {
-            ImGui.SameLine();
-            var chest = credits.Chests.Values.Sum();
-            if (credits.RepairKitCost > 0) Runs(("  (repair kits ≈ ", Dim), ($"{Number((long)Math.Round(kits * credits.RepairKitCost))} gil", Palette.Gil), ($"; FC chests hold {Number(chest)} ceruleum)", Dim));
-            else Colored(Dim, $"  (FC chests hold {Number(chest)} ceruleum)");
-        }
+        var chest = credits?.Chests.Values.Sum() ?? 0;
         var soonest = rows.SelectMany(r => new[] { (r.Character, What: "ceruleum", Days: r.CeruleumPerDay != null ? r.CeruleumDaysLeft : null),
                                                     (r.Character, What: "repair kits", Days: r.RepairKitsPerDay != null ? r.RepairKitsDaysLeft : null) })
             .Where(x => x.Days != null).OrderBy(x => x.Days).FirstOrDefault();
-        Runs(("Runs out first: ", Dim), (soonest.Days is double d ? $"{soonest.Character}: {soonest.What} in {FcCredits.DaysText(d).ToLowerInvariant()}" : "Nothing is running out", soonest.Days is double dd ? DaysColor(dd) : null));
+        var buyNote = new List<(string, Vector4?)>();
+        if (credits is { RepairKitCost: > 0 }) buyNote.AddRange(new[] { T("Repair kits ≈ "), T($"{Number((long)Math.Round(kits * credits.RepairKitCost))} gil", Palette.Gil), T(". ") });
+        buyNote.Add(T($"FC chests hold {Number(chest)} ceruleum."));
+        SummaryCards("##suppliesCards",
+            ("Fleet use per day", new[] { T($"{PerDay(rows.Sum(r => r.CeruleumPerDay ?? 0))} ceruleum · {PerDay(rows.Sum(r => r.RepairKitsPerDay ?? 0))} repair kits") }, null),
+            ($"To last {target} days, buy", new[] { T($"{Number(rows.Sum(r => (long)r.CeruleumRestock))} ceruleum · {Number(kits)} repair kits") }, buyNote.ToArray()),
+            ("Runs out first", new[] { T(soonest.Days is double d ? $"{soonest.Character}: {soonest.What} in {FcCredits.DaysText(d).ToLowerInvariant()}" : "Nothing is running out",
+                soonest.Days is double dd ? DaysColor(dd) : null) }, null));
         ImGui.Spacing();
         // What the numbers mean, as the app's note.
         var withoutSubs = reader.Roster.Data?.Count(r => r.SubsBuilt == 0) ?? 0;

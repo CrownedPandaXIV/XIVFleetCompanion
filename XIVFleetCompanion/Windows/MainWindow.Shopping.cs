@@ -256,7 +256,7 @@ public partial class MainWindow
     }
 
     // One section: its heading, rows still short (all of them with "Show items already held in full"), and how many more are held in full.
-    private void ShopSection(string title, string? note, List<ShopRow> rows, FleetTable<ShopRow> table, string? total = null)
+    private void ShopSection(string title, string? note, List<ShopRow> rows, FleetTable<ShopRow> table, string? total = null, string empty = "Nothing.")
     {
         var showHeld = plugin.Configuration.ShoppingShowHeld;
         var visible = showHeld ? rows : rows.Where(r => r.Short > 0).ToList();
@@ -270,7 +270,7 @@ public partial class MainWindow
         }
         ImGui.Separator();
         if (note != null) Note(note);
-        if (visible.Count == 0) Ui.Text(rows.Count > 0 ? "Everything here is already held." : "Nothing.");
+        if (visible.Count == 0) Ui.Text(rows.Count > 0 ? "Everything here is already held." : empty);
         else
         {
             table.DrawControls();
@@ -377,7 +377,6 @@ public partial class MainWindow
             config.ShoppingBuyFromVendors = buy;
             config.Save();
         }
-        Hover("Anything an NPC sells for gil is bought at its vendor price instead of being crafted or gathered, so its materials aren't needed.");
         ImGui.SameLine(0, ImGui.CalcTextSize("    ").X);
         var showHeld = config.ShoppingShowHeld;
         if (Ui.Checkbox("Show items already held in full", ref showHeld))
@@ -420,7 +419,7 @@ public partial class MainWindow
         partsTable.Draw(list.Parts, fitRows: true);
         if (list.BuyFromVendors)
             ShopSection("Buy from vendors", "Sold by NPC vendors for gil, so these are not crafted and their materials are not needed.", list.Buy, ShopBuyTable,
-                $"{Number((long)SubRoutes.Round(list.BuyCost))} gil");
+                $"{Number((long)SubRoutes.Round(list.BuyCost))} gil", "Nothing on this list is sold by a vendor.");
         ShopSection("Craft first", "In-between items, in the order to make them.", list.Craft, ShopItemTable("craft", priced));
         ShopSection("Gather or buy", null, list.Gather, ShopItemTable("gather", priced));
         ShopSection("Crystals", null, list.Crystals, ShopItemTable("crystals", priced));

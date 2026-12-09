@@ -93,13 +93,15 @@ public partial class MainWindow
 
         var characterGil = m.Accounts.Sum(a => a.CharacterGil);
         var retainerGil = m.Accounts.Sum(a => a.RetainerGil);
-        ImGui.Spacing();
-        GilLine("Fleet gil:", characterGil + retainerGil);
-        Runs(GilRun(characterGil, ""), T($" on {m.Accounts.Sum(a => a.Characters)} characters · ", Dim), GilRun(retainerGil, ""), T($" on {m.Accounts.Sum(a => a.Retainers)} retainers", Dim));
+        // As the app's cards: Fleet gil, and Up for sale (only for retainers, as there).
         var stale = m.Listings.Where(l => l.Stale).ToList();
-        GilLine($"Up for sale: {Number(m.Listings.Count)} listing{(m.Listings.Count == 1 ? "" : "s")} ·", m.Listings.Sum(l => l.Value));
-        Vector4? staleTone = stale.Count > 0 ? Amber : null;
-        Runs(T($"{Number(stale.Count)} up for {m.Settings.StaleDays}+ days (", staleTone), GilRun(stale.Sum(l => l.Value)), T(")", staleTone));
+        var fleetCard = ("Fleet gil", new[] { GilRun(characterGil + retainerGil) },
+            (new[] { GilRun(characterGil, ""), T($" on {m.Accounts.Sum(a => a.Characters)} characters · "), GilRun(retainerGil, ""), T($" on {m.Accounts.Sum(a => a.Retainers)} retainers") }));
+        if (reader.Settings.Data?.UsesRetainers ?? true)
+            SummaryCards("##marketCards", fleetCard,
+                ("Up for sale", new[] { T($"{Number(m.Listings.Count)} listing{(m.Listings.Count == 1 ? "" : "s")} · "), GilRun(m.Listings.Sum(l => l.Value)) },
+                    new[] { T($"{Number(stale.Count)} up for {m.Settings.StaleDays}+ days ("), GilRun(stale.Sum(l => l.Value)), T(")") }));
+        else SummaryCards("##marketCards", fleetCard);
         ImGui.Separator();
 
         Heading("Gil per Account");
