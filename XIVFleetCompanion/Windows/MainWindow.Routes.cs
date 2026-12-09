@@ -209,7 +209,8 @@ public partial class MainWindow
             else { Colored(Dim, "—"); Hover("Its current route isn't in Fight Club, so the gain can't be worked out: it should still switch."); }
         }, s => s.Gain ?? double.MinValue, s => s.Gain == null),
         new("planner", "Voyage Planner", s => { if (Ui.SmallButton($"Open in Voyage Planner##planner{s.Cid}{s.SubName}")) OpenInPlanner(s.Cid, s.SubName); Hover("Open this sub's build and route in Sub Calculator → Voyage Planner."); }, New: true),
-    });
+    })
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world");
 
     // A character's name and world, for the Route Optimization page (from the Parts read's characters).
     private (string Name, string World) CharacterOf(long cid)

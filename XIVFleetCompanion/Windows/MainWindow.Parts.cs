@@ -81,7 +81,8 @@ public partial class MainWindow
                 if (n.RecycledFrom != null) Hover($"When {n.RecycledFrom} gets its new {n.Slot}, its old one can go on {n.SubName}.");
             }
         }, n => PartStatus(n)),
-    }, n => n.Account, "parts", runKey: n => $"{n.Cid}");
+    }, n => n.Account, "parts", runKey: n => $"{n.Cid}")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world");
 
     private FleetTable<(string Slot, string Needed, int Count, int Ahead)> PartsCraftTable => partsCraftTable ??= new FleetTable<(string Slot, string Needed, int Count, int Ahead)>("partsCraft",
         plugin.Configuration, new List<FleetColumn<(string Slot, string Needed, int Count, int Ahead)>>

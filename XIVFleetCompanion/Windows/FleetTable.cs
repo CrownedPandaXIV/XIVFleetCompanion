@@ -36,7 +36,12 @@ public sealed class FleetTable<T>
 
     private readonly string id;
     private readonly Configuration config;
-    private readonly IReadOnlyList<FleetColumn<T>> columns;
+    private readonly List<FleetColumn<T>> columns;
+    // The master list's extra columns (WithExtras): where their values come from, and each one's group.
+    private ColumnExtras? extras;
+    private ColumnCatalog.Subject subject;
+    private readonly Dictionary<string, string> extraGroups = new();
+    private string search = "";
     private readonly Func<T, string?>? account;
     private readonly string countNoun;
     private readonly Func<IReadOnlyList<T>, string?>? groupNote;
@@ -62,10 +67,39 @@ public sealed class FleetTable<T>
         this.runKey = runKey;
         this.id = id;
         this.config = config;
-        this.columns = columns;
+        this.columns = columns.ToList();
         this.account = account;
         this.countNoun = countNoun;
         this.groupNote = groupNote;
+    }
+
+    /// <summary>
+    /// Offers the master list's extra columns (ColumnCatalog) for the table's subject, as the app's tables do: hidden until
+    /// added with the Columns button. idOf: the character's or Free Company's id for a row; exclude: the master-list
+    /// columns that would repeat one of the table's own.
+    /// </summary>
+    public FleetTable<T> WithExtras(ColumnExtras source, ColumnCatalog.Subject subjectOf, Func<T, string?> idOf, params string[] exclude)
+    {
+        extras = source;
+        subject = subjectOf;
+        foreach (var e in ColumnCatalog.For(subjectOf).Where(e => !exclude.Contains(e.Key)))
+        {
+            extraGroups[e.Key] = e.Group;
+            object? Value(T row) => source.Get(subjectOf, idOf(row), e.Key).Value;
+            IComparable Sort(T row) => Value(row) switch
+            {
+                double d => d,
+                DateTime t => t,
+                string text => text,
+                _ => e.Type switch { ColumnCatalog.Kind.Number => 0d, ColumnCatalog.Kind.Date => DateTime.MinValue, _ => "" },
+            };
+            columns.Add(new FleetColumn<T>(e.Key, e.Label, row =>
+            {
+                var (value, loaded) = source.Get(subjectOf, idOf(row), e.Key);
+                Ui.Text(loaded ? ColumnCatalog.Format(value) : "…");
+            }, Sort, row => Value(row) == null, Hidden: true));
+        }
+        return this;
     }
 
     /// <summary>Whether a column sorts the table (as of the last frame drawn).</summary>
@@ -145,7 +179,13 @@ public sealed class FleetTable<T>
             ImGui.SameLine();
         }
         if (ImGui.Button($"Columns##{id}")) ImGui.OpenPopup($"columns##{id}");
+        var popupOpen = ImGui.IsPopupOpen($"columns##{id}");
         DrawColumnsPopup();
+        if (!popupOpen && ExtrasFailed() != null)
+        {
+            ImGui.SameLine();
+            using (ImRaii.PushColor(ImGuiCol.Text, Danger)) Ui.Text("Some added columns could not load");
+        }
         ImGui.SameLine();
         TableExportUi.Button(id, Title.Length > 0 ? Title : TitleOf(id), Export);
     }
@@ -228,10 +268,33 @@ public sealed class FleetTable<T>
         ImGui.Spacing();
         Ui.Disabled("Add a column");
         var hidden = columns.Where(c => !shown.Contains(c)).ToList();
-        if (hidden.Count == 0) Ui.Text("Every column is shown.");
-        foreach (var c in hidden)
+        // A long list (the master list's extra columns) can be searched, as the app's.
+        if (hidden.Count > 8)
         {
+            ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
+            ImGui.InputTextWithHint($"##search{id}", "Search columns", ref search, 100);
+        }
+        else search = "";
+        var matching = hidden.Where(c => FleetOrder.MatchesWords($"{Name(c.Label)} {GroupOf(c) ?? ""}", search)).ToList();
+        if (hidden.Count == 0) Ui.Text("Every column is shown.");
+        else if (matching.Count == 0) Ui.Text("Nothing matches.");
+        // Under group headings when the table offers extra columns ("This table" for its own), as the app's.
+        string? heading = null;
+        foreach (var c in matching.GroupBy(c => GroupOf(c) ?? "This table").SelectMany(g => g))
+        {
+            if (extras != null && (GroupOf(c) ?? "This table") is var g && g != heading)
+            {
+                Ui.Disabled(g);
+                heading = g;
+            }
             if (Ui.Selectable($"+ {Name(c.Label)}##add{c.Key}", false, ImGuiSelectableFlags.DontClosePopups)) changed = shown.Append(c).ToList();
+        }
+        if (ExtrasFailed() is { } failed)
+        {
+            // Wrapped at a set width (the popup fits its contents, so it has no width of its own to wrap at).
+            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + 360 * ImGuiHelpers.GlobalScale);
+            using (ImRaii.PushColor(ImGuiCol.Text, Danger)) Ui.Text($"Could not load the added columns: {failed}");
+            ImGui.PopTextWrapPos();
         }
         ImGui.Spacing();
         using (ImRaii.Disabled(!config.TableColumns.ContainsKey(id)))
@@ -244,6 +307,14 @@ public sealed class FleetTable<T>
         }
         if (changed != null) Save(changed);
     }
+
+    private Vector4 Danger => Theme.Status(config.Theme, config.ColourBlindStatus).Danger;
+
+    private string? GroupOf(FleetColumn<T> c) => extraGroups.TryGetValue(c.Key, out var g) ? g : null;
+
+    // Why the extra columns shown couldn't be read (null: they could, or none are shown).
+    private string? ExtrasFailed() =>
+        extras != null && Shown().Any(c => extraGroups.ContainsKey(c.Key)) ? extras.Error(subject) : null;
 
     // A heading as the Columns list shows it: "A day##kits" (two headings alike, told apart) reads "A day (kits)".
     private static string Name(string label)
@@ -269,6 +340,11 @@ public sealed class FleetTable<T>
     {
         var shown = Drawn();
         if (shown.Count == 0) return;
+        if (extras != null)
+        {
+            var wanted = shown.Where(c => extraGroups.ContainsKey(c.Key)).Select(c => c.Key).ToList();
+            if (wanted.Count > 0) extras.Want(subject, wanted);
+        }
         // A table of its own for each choice of columns, so ImGui's saved widths always fit the columns shown ("|w":
         // widths saved before columns kept their own width were shares of the window, which don't carry over).
         // A little more room in each row, so long tables read easily.

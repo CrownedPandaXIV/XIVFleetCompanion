@@ -146,7 +146,8 @@ public partial class MainWindow
         // "Synced by" is usually the same for a whole account: said once, in its band (the column is still there).
         var by = rows.Select(c => FleetReader.SyncedBy(c.LoginPc, c.LoginLabel)).Distinct().ToList();
         return by.Count == 1 && by[0] != "—" ? $"synced by {by[0]}" : null;
-    });
+    })
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world", "x_gil", "x_ceruleum", "x_repair_kits", "x_retainers", "x_submarines", "x_last_synced", "x_house", "x_fc_name", "x_fc_points");
 
     private void DrawRoster()
     {
@@ -220,7 +221,8 @@ public partial class MainWindow
             }
         }, x => x.R.VentureEndsAt, x => !x.R.HasVenture || x.R.VentureEndsAt <= 0),
         new("target", "Gear target", x => TargetCell(x.R), x => $"{x.R.TargetMode} {x.R.TargetValue:D4}", x => x.R.TargetMode == null),
-    }, x => x.R.Account, "retainers", runKey: x => $"{x.R.Owner}@{x.R.World}");
+    }, x => x.R.Account, "retainers", runKey: x => $"{x.R.Owner}@{x.R.World}")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.R.OwnerCid.ToString(CultureInfo.InvariantCulture), "x_world");
 
     // A class's colour by its role (tanks blue, healers green, damage red, a base class lighter); null for gatherers,
     // crafters, or with colour blind status colours.
@@ -562,7 +564,8 @@ public partial class MainWindow
                 ? $"Last entered {f.LastEntered.Value:g}. The game can demolish a house after 45 days without a member entering{(f.DemolitionInDays is int left ? $" ({left} days left)" : "")}."
                 : "FC Tracker has no date for this house yet.");
         }, f => f.HasHouse ? f.HouseDays ?? 9999 : -1, f => !f.HasHouse),
-    }, f => f.Account, "Free Companies");
+    }, f => f.Account, "Free Companies")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Fc, r => r.FcId.ToString(CultureInfo.InvariantCulture));
 
     private void DrawFcs()
     {

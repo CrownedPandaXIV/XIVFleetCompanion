@@ -56,6 +56,7 @@
     <Compile Include="..\..\XIVFleetCompanion\FcPointsCleanup.cs" Link="FcPointsCleanup.cs" />
     <Compile Include="..\..\XIVFleetCompanion\SharedSync.cs" Link="SharedSync.cs" />
     <Compile Include="..\..\XIVFleetCompanion\PcNotes.cs" Link="PcNotes.cs" />
+    <Compile Include="..\..\XIVFleetCompanion\ColumnCatalog.cs" Link="ColumnCatalog.cs" />
     <Compile Include="..\..\XIVFleetCompanion\FleetWriter.File.cs" Link="FleetWriter.File.cs" />
     <Compile Include="..\..\XIVFleetCompanion\DetailsWriter.File.cs" Link="DetailsWriter.File.cs" />
     <Compile Include="..\..\XIVFleetCompanion\FileDatabase.cs" Link="FileDatabase.cs" />

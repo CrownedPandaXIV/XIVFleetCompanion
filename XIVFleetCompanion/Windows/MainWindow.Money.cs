@@ -59,7 +59,8 @@ public partial class MainWindow
         new("standard", "Standard Salvage", s => { RightNumber(s.Standard); SalvageBreakdown(s, true); }, s => s.Standard),
         new("extravagant", "Extravagant Salvage", s => { RightNumber(s.Extravagant); SalvageBreakdown(s, false); }, s => s.Extravagant),
         new("gil", "Value", s => GilCell(s.Gil), s => s.Gil),
-    }, s => s.Account, "characters");
+    }, s => s.Account, "characters")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world");
 
     private void DrawSalvage()
     {
@@ -127,7 +128,8 @@ public partial class MainWindow
             var text = $"{SubRoutes.Round(sh * 100):0}%";
             if (sh < 0.75) TableCells.Right(text, Red); else if (sh < 0.9) TableCells.Right(text, Amber); else TableCells.Right(text);
         }, c => Share(c) ?? double.MinValue, c => Share(c) == null),
-    }, c => c.Account, "characters");
+    }, c => c.Account, "characters")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world");
 
     // Real net a day less expected (null without enough history or nothing expected).
     private double? Difference(IncomeRow c) => c.Enough && ExpectedOf(c.Cid)?.Expected is double e ? c.PerDay - e : null;
@@ -135,8 +137,10 @@ public partial class MainWindow
     // Real net a day against expected (null without enough history or nothing expected).
     private double? Share(IncomeRow c) => c.Enough && ExpectedOf(c.Cid)?.Expected is double e && e > 0 ? c.PerDay / e : null;
 
-    private FleetTable<FleetReader.VentureSummary> VenturesTable => venturesTable ??= new FleetTable<FleetReader.VentureSummary>("ventureIncome", plugin.Configuration, VentureColumns(false), v => v.Account, "characters");
-    private FleetTable<FleetReader.VentureSummary> VenturesLiveTable => venturesLiveTable ??= new FleetTable<FleetReader.VentureSummary>("ventureIncomeLive", plugin.Configuration, VentureColumns(true), v => v.Account, "characters");
+    private FleetTable<FleetReader.VentureSummary> VenturesTable => venturesTable ??= new FleetTable<FleetReader.VentureSummary>("ventureIncome", plugin.Configuration, VentureColumns(false), v => v.Account, "characters")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world");
+    private FleetTable<FleetReader.VentureSummary> VenturesLiveTable => venturesLiveTable ??= new FleetTable<FleetReader.VentureSummary>("ventureIncomeLive", plugin.Configuration, VentureColumns(true), v => v.Account, "characters")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world");
 
     // With live prices, the rewards a day at the market price on the character's world, data center and region too.
     private List<FleetColumn<FleetReader.VentureSummary>> VentureColumns(bool live) => new List<FleetColumn<FleetReader.VentureSummary>>

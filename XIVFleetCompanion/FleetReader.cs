@@ -39,7 +39,7 @@ namespace XIVFleetCompanion
     /// named in the window from the game's own files; VentureEndsAt in Unix seconds.</summary>
     public sealed record RetainerRow(long RetainerId, string Owner, string World, string Account, int SortIndex, string Name,
         int Job, int? Level, long? Gil, bool HasVenture, int VentureId, long VentureEndsAt, int HireOrder,
-        string? TargetMode, int? TargetValue, bool OnlyCrafted, bool ItemsSeen);
+        string? TargetMode, int? TargetValue, bool OnlyCrafted, bool ItemsSeen, long OwnerCid = 0);
 
     /// <summary>The retainers and the items each wears, in the order worn (fleet_retainer_gear_view: retainer, item number,
     /// high quality).</summary>
@@ -233,6 +233,36 @@ namespace XIVFleetCompanion
             this.subGame = subGame;
             this.open = open;
             this.checkIn = checkIn;
+            Extras = new ColumnExtras(RunRead);
+        }
+
+        /// <summary>The extra columns' values (ColumnCatalog) while a table shows some.</summary>
+        public ColumnExtras Extras { get; }
+
+        // One read on a connection of its own.
+        private async Task RunRead(Func<DbConnection, Task> work)
+        {
+            var cs = connectionString() ?? throw new InvalidOperationException("The database isn't set up yet (Settings tab).");
+            DbConnection conn;
+            try
+            {
+                conn = await OpenAsync(cs);
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException(ReachFailure(ex), ex);
+            }
+            await using (conn)
+            {
+                try
+                {
+                    await work(conn);
+                }
+                catch (PostgresException ex)
+                {
+                    throw new InvalidOperationException(ex.MessageText, ex);
+                }
+            }
         }
         private readonly Func<(string Pc, string Account, string Version)>? checkIn;
         private readonly DatabaseKeeper? keeper;
@@ -614,7 +644,8 @@ namespace XIVFleetCompanion
                     list.Add(new RetainerRow(Long(r, "retainer_id"), Text(r, "owner_name"), Text(r, "world"), Text(r, "account_label"), Int(r, "sort_index", int.MaxValue),
                         Text(r, "retainer_name"), Int(r, "job"), IntOrNull(r, "level"), LongOrNull(r, "gil"), BoolOrNull(r, "has_venture") == true,
                         Int(r, "venture_id"), Long(r, "venture_ends_at"), Int(r, "hire_order_index", int.MaxValue),
-                        TextOrNull(r, "target_mode"), IntOrNull(r, "target_value"), BoolOrNull(r, "only_crafted") == true, BoolOrNull(r, "items_seen") == true));
+                        TextOrNull(r, "target_mode"), IntOrNull(r, "target_value"), BoolOrNull(r, "only_crafted") == true, BoolOrNull(r, "items_seen") == true,
+                        Long(r, "owner_cid")));
             }
             // hq and sorted_slot_index came with app 1.13.8 / plugin 2.7.6's views: without them (an older app's views),
             // nothing shows as high quality and the items keep the order read.

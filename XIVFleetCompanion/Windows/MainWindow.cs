@@ -7,6 +7,7 @@ using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using Lumina.Excel.Sheets;
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -755,7 +756,8 @@ public partial class MainWindow : Window, IDisposable
                 Colored(x.ToCraft ? Amber : Dim, $"({(x.ToCraft ? "to craft" : $"spare in {x.SpareLocation}")})");
             }
         }),
-    });
+    })
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Sub.Cid.ToString(CultureInfo.InvariantCulture), "x_world", "x_account", "x_ceruleum", "x_repair_kits");
 
     // A box's buttons to the pages its figures come from, on as few lines as fit.
     private void BoxLinks(params (string Label, Tab Tab)[] links)
@@ -950,7 +952,8 @@ public partial class MainWindow : Window, IDisposable
         new("demolition", "Can be demolished in", f => Colored(HouseLevelColor(f.HouseLevel),
             f.DemolitionInDays == null ? "Unknown, check in game" : f.DemolitionInDays == 0 ? "Any time now" : $"about {f.DemolitionInDays} day{(f.DemolitionInDays == 1 ? "" : "s")}"),
             f => f.DemolitionInDays ?? int.MaxValue),
-    });
+    })
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Fc, r => r.FcId.ToString(CultureInfo.InvariantCulture), "x_account");
 
     private FleetTable<RosterRow> SummaryLowTable => summaryLowTable ??= new FleetTable<RosterRow>("summaryLowSupplies", plugin.Configuration, new List<FleetColumn<RosterRow>>
     {
@@ -958,7 +961,8 @@ public partial class MainWindow : Window, IDisposable
         new("account", "Account", r => Ui.Text(r.Account.Length > 0 ? r.Account : "—"), r => r.Account),
         new("repairKits", "Repair kits", r => RightNumber(r.RepairKits, r.LowRepairKits ? Red : null), r => r.RepairKits ?? 0),
         new("ceruleum", "Ceruleum", r => RightNumber(r.Ceruleum, r.LowCeruleum ? Red : null), r => r.Ceruleum ?? 0),
-    });
+    })
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world", "x_account", "x_ceruleum", "x_repair_kits");
 
     private FleetTable<RetainerRow> SummaryIdleTable => summaryIdleTable ??= new FleetTable<RetainerRow>("summaryIdleRetainers", plugin.Configuration, new List<FleetColumn<RetainerRow>>
     {
@@ -966,7 +970,8 @@ public partial class MainWindow : Window, IDisposable
         new("account", "Account", r => Ui.Text(r.Account.Length > 0 ? r.Account : "—"), r => r.Account),
         new("retainer", "Retainer", r => Ui.Text(r.Name), r => r.Name),
         new("class", "Class", r => Ui.Text(GameNames.Job(r.Job) is { Length: > 0 } job ? job : "—"), r => GameNames.Job(r.Job)),
-    });
+    })
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.OwnerCid.ToString(CultureInfo.InvariantCulture), "x_world", "x_account", "x_ceruleum", "x_repair_kits");
 
     // "Updated 19s ago" for the Summary's reads together (the oldest), each on hover; anything that couldn't be read, in amber.
     private void SummaryReadLine()
@@ -1058,7 +1063,8 @@ public partial class MainWindow : Window, IDisposable
         // Fight Club builds (once Craft?): follows Fight Club's builds from rank 85 (ticked) or its Sub Rules; changed here or in the app.
         new("planner", "Voyage Planner", sub => { if (Ui.SmallButton($"Open in Voyage Planner##planner{sub.Cid}{sub.SubName}")) OpenInPlanner(sub.Cid, sub.SubName); Hover("Open this sub's build and route in Sub Calculator → Voyage Planner."); }, New: true),
         new("craft", "Fight Club builds", sub => CraftCell(sub.Cid, sub.SubName), sub => CraftOf(sub.Cid, sub.SubName) ? 1 : 0, New: true),
-    }, sub => sub.Account, "subs", runKey: sub => $"{sub.Character}@{sub.World}");
+    }, sub => sub.Account, "subs", runKey: sub => $"{sub.Character}@{sub.World}")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world");
 
     private static readonly string[] RepairSlots = { "Hull", "Stern", "Bow", "Bridge" };
 
@@ -1152,7 +1158,8 @@ public partial class MainWindow : Window, IDisposable
             if (c.RepairKitsRestock > 0) { if (buy.Count > 0) buy.Add((", ", Dim)); buy.Add(($"{c.RepairKitsRestock:N0} kits", DaysColor(c.RepairKitsDaysLeft) ?? Green)); }
             if (buy.Count > 0) Runs(buy.ToArray()); else Colored(Green, "Nothing");
         }, c => (long)c.CeruleumRestock * 1_000_000 + c.RepairKitsRestock),
-    }, c => c.Account, "characters");
+    }, c => c.Account, "characters")
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world", "x_ceruleum", "x_repair_kits");
 
     private void DrawSupplies()
     {
@@ -1250,7 +1257,8 @@ public partial class MainWindow : Window, IDisposable
         new("chest", "In FC chest", f => RightNumber(f.Chest), f => f.Chest),
         new("perDay", "Members' use per day", f => TableCells.Right(PerDay(f.PerDay), f.PerDay == null ? Dim : (Vector4?)null), f => f.PerDay ?? -1),
         new("days", "Tanks last", f => TableCells.Right(FcCredits.DaysText(f.Days), f.Days == null ? Dim : DaysColor(f.Days)), f => f.Days ?? -1),
-    });
+    })
+        .WithExtras(reader.Extras, ColumnCatalog.Subject.Fc, r => r.FcId, "x_account", "x_chest_ceruleum");
 
     private void FcCreditsSection(List<SupplyRow> rows, CreditsRead credits)
     {

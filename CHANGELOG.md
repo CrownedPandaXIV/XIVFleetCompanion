@@ -5,6 +5,17 @@ All notable changes to the plugin are recorded here. Versions follow
 
 ## 2.7.6 - 2026-12-07
 
+### Added
+- **More columns to add to the tables, as the app's:** the Columns button now also lists the app's extra columns for
+  each table about characters or Free Companies (Subs, Parts, Retainers, Route Optimization, Salvage, Income, Character
+  Roster, Supplies, Free Companies, FC credits and the Summary's tables). Character: World, Account, Gil, Ceruleum,
+  Repair Kits, Retainers, Retainer Gil (total), Submarines, Subs Built, Sub Slots, Last Synced, House, Free Company, FC
+  Leader, FC Points, FC Rank, FC Members and Ceruleum in FC Chest. Free Company: Rank, Founded, Account and the tracked
+  members' totals, and the ceruleum in the FC chest. Columns that would repeat one the table has are left out. The list
+  is grouped under headings ("This table" for the table's own) and can be searched once it's long. The added columns
+  are read only while shown, again every minute; when they can't be read, the table says so beside the Columns button.
+  Works on PostgreSQL and the fleet file.
+
 ### Changed
 - **Summary laid out as the app's,** so the two match section for section:
   - Headings in Title Case ("Needs Attention", "Subs Ready for New Parts").

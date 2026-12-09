@@ -2479,6 +2479,23 @@ internal static partial class Program
             await Same("Retainers", FleetReader.ReadRetainers);
             await Same("PCs", FleetReader.ReadPcs);
             await Same("PCs page notes", PcNotes.Read);
+            foreach (var subject in new[] { ColumnCatalog.Subject.Character, ColumnCatalog.Subject.Fc })
+            foreach (var extraSubject in new[] { ColumnCatalog.Subject.Character, ColumnCatalog.Subject.Fc })
+                await Same($"extra columns ({extraSubject})", async c =>
+                    (await ColumnCatalog.Read(c, extraSubject, ColumnCatalog.For(extraSubject).Select(e => e.Key))).OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                        .Select(kv => new { Id = kv.Key, Values = new SortedDictionary<string, object?>(kv.Value, StringComparer.Ordinal) }).ToList());
+            {
+                // The values as the app's column catalog reads them: totals, the house, a rank stored as text, the FC chest.
+                var people = await ColumnCatalog.Read(left, ColumnCatalog.Subject.Character, ColumnCatalog.CharacterColumns.Select(e => e.Key));
+                var fcs = await ColumnCatalog.Read(left, ColumnCatalog.Subject.Fc, ColumnCatalog.FcColumns.Select(e => e.Key));
+                var one = people["18014498578000001"];
+                var big = fcs[bigFc.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+                Check(people.Count == 3 && (string?)one["x_house"] == "Mist W7 P28" && (double?)one["x_subs_built"] == 2 && (double?)one["x_retainer_gil"] == 7000
+                      && (double?)one["x_fc_chest_ceruleum"] == 500 && (double?)one["x_fc_rank"] == 8 && people["18014498578000002"]["x_subs_built"] is 0d
+                      && fcs.Count == 2 && (double?)big["x_members_tracked"] == 1 && (double?)big["x_chest_ceruleum"] == 500 && (string?)big["x_account"] == "acct1"
+                      && big["x_fc_founded"] is DateTime founded && founded == new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc) && fcs["77"]["x_chest_ceruleum"] == null,
+                    $"{label}: the extra columns read as the app's ({ColumnCatalog.Format(one["x_house"])}, {ColumnCatalog.Format(big["x_members_gil"])})");
+            }
             await Same("retainer counts", FleetReader.ReadRetainerCounts);
             await Same("Free Companies", FleetReader.ReadFcs);
             await Same("Inventory", c => FleetReader.ReadHoldings(c, "true"));
