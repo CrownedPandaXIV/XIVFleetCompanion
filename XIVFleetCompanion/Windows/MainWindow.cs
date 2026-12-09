@@ -1132,8 +1132,8 @@ public partial class MainWindow : Window, IDisposable
             CharacterCell(c.Character, c.World);
             Hover($"Account: {(c.Account.Length > 0 ? c.Account : "none")}{(c.LastSynced.HasValue ? $"\nLast synced {c.LastSynced.Value:g}" : "")}");
         }, c => c.Character, Locked: true),
-        new("account", "Account", c => Ui.Text(c.Account.Length > 0 ? c.Account : "—"), c => c.Account, Hidden: true),
-        // Held: against the low-supply warnings, as the Characters list. Days left and To buy: by days left.
+        // Four columns per supply, as the app's: held (against the low-supply warnings, as the Characters list), used per
+        // day, days left and how many to buy (both by days left: amber under 7, red under 3; the date on hover).
         new("ceruleum", "Ceruleum", c =>
         {
             var r = RosterOf(c.Cid);
@@ -1141,7 +1141,8 @@ public partial class MainWindow : Window, IDisposable
             if (r is { LowCeruleum: true }) Hover($"Below the low-ceruleum warning of {r.CeruleumWarning:N0} ({WarningsWhere})");
         }, c => c.Ceruleum),
         new("ceruleumPerDay", "Ceruleum / day", c => PerDayCell(c.CeruleumPerDay), c => c.CeruleumPerDay ?? 0, c => c.CeruleumPerDay == null),
-        new("ceruleumDays", "Ceruleum: days left", c => DaysCell(c.CeruleumDaysLeft, c.CeruleumPerDay), c => DaysKey(c.CeruleumDaysLeft), c => c.CeruleumPerDay == null),
+        new("ceruleumDays", "Ceruleum: days left", c => DaysCell(c.CeruleumDaysLeft, c.CeruleumPerDay, c.LastSynced), c => DaysKey(c.CeruleumDaysLeft), c => c.CeruleumPerDay == null),
+        new("ceruleumBuy", "Buy ceruleum", c => BuyCell(c.CeruleumRestock, c.CeruleumDaysLeft, c.CeruleumPerDay, c.LastSynced), c => c.CeruleumRestock, c => c.CeruleumRestock <= 0),
         new("kits", "Repair kits", c =>
         {
             var r = RosterOf(c.Cid);
@@ -1149,15 +1150,8 @@ public partial class MainWindow : Window, IDisposable
             if (r is { LowRepairKits: true }) Hover($"Below the low-repair-kit warning of {r.RepairKitWarning:N0} ({WarningsWhere})");
         }, c => c.RepairKits),
         new("kitsPerDay", "Repair kits / day", c => PerDayCell(c.RepairKitsPerDay), c => c.RepairKitsPerDay ?? 0, c => c.RepairKitsPerDay == null),
-        new("kitsDays", "Repair kits: days left", c => DaysCell(c.RepairKitsDaysLeft, c.RepairKitsPerDay), c => DaysKey(c.RepairKitsDaysLeft), c => c.RepairKitsPerDay == null),
-        new("buy", "To buy", c =>
-        {
-            // Each by its own days left: red under 3, amber under 7, green otherwise.
-            var buy = new List<(string, Vector4?)>();
-            if (c.CeruleumRestock > 0) buy.Add(($"{c.CeruleumRestock:N0} ceruleum", DaysColor(c.CeruleumDaysLeft) ?? Green));
-            if (c.RepairKitsRestock > 0) { if (buy.Count > 0) buy.Add((", ", Dim)); buy.Add(($"{c.RepairKitsRestock:N0} kits", DaysColor(c.RepairKitsDaysLeft) ?? Green)); }
-            if (buy.Count > 0) Runs(buy.ToArray()); else Colored(Green, "Nothing");
-        }, c => (long)c.CeruleumRestock * 1_000_000 + c.RepairKitsRestock),
+        new("kitsDays", "Repair kits: days left", c => DaysCell(c.RepairKitsDaysLeft, c.RepairKitsPerDay, c.LastSynced), c => DaysKey(c.RepairKitsDaysLeft), c => c.RepairKitsPerDay == null),
+        new("kitsBuy", "Buy repair kits", c => BuyCell(c.RepairKitsRestock, c.RepairKitsDaysLeft, c.RepairKitsPerDay, c.LastSynced), c => c.RepairKitsRestock, c => c.RepairKitsRestock <= 0),
     }, c => c.Account, "characters")
         .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world", "x_ceruleum", "x_repair_kits");
 
@@ -1198,6 +1192,12 @@ public partial class MainWindow : Window, IDisposable
                                                     (r.Character, What: "repair kits", Days: r.RepairKitsPerDay != null ? r.RepairKitsDaysLeft : null) })
             .Where(x => x.Days != null).OrderBy(x => x.Days).FirstOrDefault();
         Runs(("Runs out first: ", Dim), (soonest.Days is double d ? $"{soonest.Character}: {soonest.What} in {FcCredits.DaysText(d).ToLowerInvariant()}" : "Nothing is running out", soonest.Days is double dd ? DaysColor(dd) : null));
+        ImGui.Spacing();
+        // What the numbers mean, as the app's note.
+        var withoutSubs = reader.Roster.Data?.Count(r => r.SubsBuilt == 0) ?? 0;
+        Note($"Use per day is every drop in the count over the last {rows[0].WindowDays} days (restocks are ignored), as of each character's last sync. "
+            + "Days left: what the character holds now at that rate (hover for the date)."
+            + (withoutSubs > 0 ? $" {withoutSubs} character{(withoutSubs == 1 ? "" : "s")} with no subs built {(withoutSubs == 1 ? "is" : "are")} left out." : ""));
         ImGui.Spacing();
     }
 
@@ -1250,7 +1250,7 @@ public partial class MainWindow : Window, IDisposable
 
     private FleetTable<FcCredits.FcLine> CreditFcsTable => creditFcsTable ??= new FleetTable<FcCredits.FcLine>("fcCreditFcs", plugin.Configuration, new List<FleetColumn<FcCredits.FcLine>>
     {
-        new("fc", "Free Company", f => Ui.Text(f.Name.Length > 0 ? f.Name : "—"), f => f.Name, Locked: true),
+        new("fc", "Free Company", f => CharacterCell(f.Name, GameNames.World(f.HomeWorld)), f => f.Name, Locked: true),
         new("account", "Account", f => Ui.Text(f.Account), f => f.Account),
         new("credits", "Credits", f => RightNumber(f.Credits), f => f.Credits),
         new("tanks", "Tanks they buy", f => RightNumber(f.Tanks), f => f.Tanks),
@@ -1308,11 +1308,27 @@ public partial class MainWindow : Window, IDisposable
         if (perDay == null) Hover("Not enough history yet (needs a day).");
     }
 
-    private void DaysCell(double? daysLeft, double? perDay)
+    private void DaysCell(double? daysLeft, double? perDay, DateTime? asOf)
     {
         // Red under 3 days, amber under 7, green otherwise (and when none are used); dim without enough history. Worded as
         // the app: "6.2 days", "Under a day", "No use", "Not enough history".
         var days = FcCredits.DaysText(perDay == null ? null : daysLeft ?? double.PositiveInfinity);
         TableCells.Right(days, perDay == null ? Dim : DaysColor(daysLeft) ?? Green);
+        RunsOutHover(daysLeft, perDay, asOf);
+    }
+
+    // How many to buy, coloured by its days left as they are (nothing when none are needed), the date on hover.
+    private void BuyCell(int restock, double? daysLeft, double? perDay, DateTime? asOf)
+    {
+        if (restock <= 0) { Ui.Text(""); return; }
+        TableCells.Right(Number(restock), DaysColor(daysLeft) ?? Green);
+        RunsOutHover(daysLeft, perDay, asOf);
+    }
+
+    // "Runs out about Wed, Dec 9, 14:00": the days left from the character's last sync, as the app's.
+    private static void RunsOutHover(double? daysLeft, double? perDay, DateTime? asOf)
+    {
+        if (perDay is not > 0 || daysLeft is not double d || asOf is not DateTime at) return;
+        Hover($"Runs out about {at.AddDays(d).ToLocalTime().ToString("ddd, MMM d, HH:mm", CultureInfo.CurrentCulture)}");
     }
 }

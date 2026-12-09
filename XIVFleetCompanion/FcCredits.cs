@@ -17,13 +17,13 @@ namespace XIVFleetCompanion
         public const int CeruleumTank = 10155;
 
         /// <summary>A Free Company as the Free Companies page reads it.</summary>
-        public sealed record Fc(string FcId, string Name, string Account, long Points);
+        public sealed record Fc(string FcId, string Name, string Account, long Points, int HomeWorld = 0);
 
         /// <summary>A character on the Supplies page: its FC, account, ceruleum used a day (null: not known yet) and held.</summary>
         public sealed record Member(string? FcId, string Account, double? PerDay, long Have);
 
         /// <summary>Days: how long the tanks last; null when the use isn't known yet, +infinity when none is used.</summary>
-        public sealed record FcLine(string FcId, string Name, string Account, long Credits, long Tanks, long Chest, double? PerDay, double? Days);
+        public sealed record FcLine(string FcId, string Name, string Account, long Credits, long Tanks, long Chest, double? PerDay, double? Days, int HomeWorld = 0);
 
         public sealed record Total(string Label, int FcCount, long Credits, long Tanks, long Chest, long Held, double? PerDay, double? Days);
 
@@ -52,7 +52,7 @@ namespace XIVFleetCompanion
                 var credits = Math.Max(0, fc.Points);
                 var tanks = credits / cost;
                 var perDay = AddUse(characters.Where(c => c.FcId != null && c.FcId == fc.FcId));
-                return new FcLine(fc.FcId, fc.Name, Label(fc.Account), credits, tanks, chests.TryGetValue(fc.FcId, out var n) ? n : 0, perDay, DaysCovered(tanks, perDay));
+                return new FcLine(fc.FcId, fc.Name, Label(fc.Account), credits, tanks, chests.TryGetValue(fc.FcId, out var n) ? n : 0, perDay, DaysCovered(tanks, perDay), fc.HomeWorld);
             }).ToList();
 
             Total Summarise(string label, List<FcLine> fcList, List<Member> people)

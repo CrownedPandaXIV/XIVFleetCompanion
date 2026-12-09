@@ -577,7 +577,7 @@ namespace XIVFleetCompanion
 
         public static async Task<CreditsRead> ReadCredits(DbConnection conn)
         {
-            var fcs = (await ReadFcs(conn)).Select(f => new FcCredits.Fc(f.FcId.ToString(CultureInfo.InvariantCulture), f.Name, f.Account, f.Points ?? 0)).ToList();
+            var fcs = (await ReadFcs(conn)).Select(f => new FcCredits.Fc(f.FcId.ToString(CultureInfo.InvariantCulture), f.Name, f.Account, f.Points ?? 0, f.HomeWorld)).ToList();
             var chests = new Dictionary<string, long>();
             await using (var cmd = Db.Cmd("SELECT fc_id, SUM(quantity) AS n FROM companion_fc_inventory_snapshot WHERE item_id = @item GROUP BY fc_id", conn))
             {

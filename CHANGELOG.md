@@ -17,6 +17,12 @@ All notable changes to the plugin are recorded here. Versions follow
   Works on PostgreSQL and the fleet file.
 
 ### Changed
+- **Supplies laid out as the app's:** what to buy is two columns, **Buy ceruleum** and **Buy repair kits**, each after
+  its supply's days left and sortable on its own (was one "To buy" column); empty when none are needed. Days left and
+  what to buy show the date it runs out on hover ("Runs out about Wed, Dec 9, 14:00"). The app's note under the summary
+  now shows here too (what use per day and days left mean, and how many characters without subs are left out). The FC
+  credits table shows each Free Company's world after its name. The Account column offered there is the extra
+  columns' one (the table's own hidden copy is gone).
 - **Summary laid out as the app's,** so the two match section for section:
   - Headings in Title Case ("Needs Attention", "Subs Ready for New Parts").
   - **Subs box:** "Parts to craft" moved here from the Subs Ready for New Parts heading; "Salvage Held"; why no route is to
