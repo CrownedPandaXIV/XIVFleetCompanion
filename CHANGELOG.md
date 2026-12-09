@@ -6,6 +6,11 @@ All notable changes to the plugin are recorded here. Versions follow
 ## 2.7.6 - 2026-12-07
 
 ### Added
+- **Salvage brought back:** under the Salvage page's total, what the subs have brought back since the first voyage that
+  brought salvage ("Brought back since Oct 7, 2026: 12,345,000 gil, 650 pieces from 1,200 voyages."), at the fixed
+  salvage prices, from every voyage recorded. It doesn't drop when salvage is sold or moved to another character. Hover
+  it for each month; with more than one account, a line under it gives each account's figure (a Free Company counts on
+  the account its chest is counted on). The Summary shows the gil under Salvage Held, dimmed.
 - **More columns to add to the tables, as the app's:** the Columns button now also lists the app's extra columns for
   each table about characters or Free Companies (Subs, Parts, Retainers, Route Optimization, Salvage, Income, Character
   Roster, Supplies, Free Companies, FC credits and the Summary's tables). Character: World, Account, Gil, Ceruleum,
@@ -31,6 +36,16 @@ All notable changes to the plugin are recorded here. Versions follow
   "Income - Loot per Voyage", "Parts - Craft first"), or the page alone when it has none.
 - **Reset Sorting, as the app's** (was "Reset Sort"). Levelling Plan's note under a sorted table ends with a **Back to plan
   order** link, as the app's.
+- **"Updated … ago" line:** pages read every minute say "(every minute)" (was "every 1 minutes").
+- **Retainer Ventures:** one reward reads "1 reward" (was "1 rewards").
+- **Inventory:** Fleet says "Nothing held." (or "Nothing matches.") when there's nothing to list, and an empty Free Company
+  chest says why it may be empty (Allagan Tools only knows a chest once it has been opened in the game), as the app's.
+- **Retainers:** with none at all, the page says "No retainers found.", as the app's.
+- **Trends:** Chart and Table buttons, the chosen one highlighted, as the app's View switch (was one "Show as table" /
+  "Show as chart" button).
+- **PCs:** the intro line is the app's, on its own line: it also says that "Check what I can see" shows its result here
+  and that a PC no longer used can be removed. With none yet: "No PC has reported yet. Each one appears here at its next
+  sync.", as the app's.
 - **Summary laid out as the app's,** so the two match section for section:
   - Headings in Title Case ("Needs Attention", "Subs Ready for New Parts").
   - **Subs box:** "Parts to craft" moved here from the Subs Ready for New Parts heading; "Salvage Held"; why no route is to

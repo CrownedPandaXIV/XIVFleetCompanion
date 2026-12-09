@@ -601,7 +601,7 @@ public partial class MainWindow : Window, IDisposable
                 Ui.Wrapped(read.Error);
         }
         if (read.At.HasValue)
-            Colored(Dim, $"Updated {FleetReader.Ago(read.At.Value, DateTime.Now)} (every {(every.TotalMinutes >= 1 ? $"{every.TotalMinutes:0} minutes" : $"{every.TotalSeconds:0} seconds")}).");
+            Colored(Dim, $"Updated {FleetReader.Ago(read.At.Value, DateTime.Now)} (every {(every.TotalMinutes == 1 ? "minute" : every.TotalMinutes > 1 ? $"{every.TotalMinutes:0} minutes" : $"{every.TotalSeconds:0} seconds")}).");
     }
 
     private void RefreshButton()
@@ -841,7 +841,11 @@ public partial class MainWindow : Window, IDisposable
                 else Colored(Dim, "No parts to craft");
             }
             // The fleet-wide salvage held (the Salvage page has each character's).
-            if (reader.Salvage.Data is { } salvage) Runs(T("Salvage Held: "), GilRun(salvage.Sum(x => x.Gil)));
+            if (reader.Salvage.Data is { } salvage)
+            {
+                Runs(T("Salvage Held: "), GilRun(salvage.Sum(x => x.Gil)));
+                BroughtBackLines(full: false);
+            }
         }
         BoxLinks(("View Subs", Tab.Subs), ("View Route Optimization", Tab.Routes), ("View Parts", Tab.Parts));
     }

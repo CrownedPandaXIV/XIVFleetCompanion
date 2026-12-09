@@ -281,6 +281,7 @@ public partial class MainWindow
             })
             .Where(x => Matches(retainersFilter, x.R.Owner, x.R.Name, x.R.Account, x.Job, x.Venture))
             .ToList(), read, retainersFilter);
+        if (read.Retainers.Count == 0) { Ui.Text("No retainers found."); return; }
         if (rows.Count == 0 && read.Retainers.Count > 0) { Ui.Text("Nothing matches."); return; }
         RetainersTable.Draw(rows);
     }
@@ -408,8 +409,8 @@ public partial class MainWindow
         RefreshButton();
         ImGui.SameLine();
         PcsTable.DrawControls();
-        ImGui.SameLine();
-        Colored(Dim, WithApp ? "Each game (PC and account label), as of its last sync." : "Each game on this PC that syncs (by account label), as of its last sync.");
+        Note((WithApp ? "Each PC running the plugin, per account label, as of its last sync." : "Each game on this PC that syncs, per account label, as of its last sync.")
+            + " \"Check what I can see\" (/xivfleet check) on a PC also shows its result here. A PC no longer used can be removed with the Remove button beside it.");
         ReadLine(reader.Pcs, FleetReader.ListsEvery);
         EditLine();
         SharedSyncWarning();
@@ -418,7 +419,7 @@ public partial class MainWindow
         PcsNotes(pcs, reader.PcNotesRead.Data);
         if (pcs.Count == 0)
         {
-            Ui.Wrapped("No PC has reported yet. Each game reports here at its next sync.");
+            Ui.Wrapped("No PC has reported yet. Each one appears here at its next sync.");
             UnreportedNote(reader.PcNotesRead.Data);
             return;
         }

@@ -190,6 +190,8 @@ namespace XIVFleetCompanion
         public FleetRead<List<SharedSync.Character>> SharedSync { get; private set; } = new(null, null, null);
         public FleetRead<List<FcRow>> Fcs { get; private set; } = new(null, null, null);
         public FleetRead<List<SalvageRow>> Salvage { get; private set; } = new(null, null, null);
+        /// <summary>Salvage brought back (SalvageBroughtBack): read with Salvage.</summary>
+        public FleetRead<BroughtBackRead> BroughtBack { get; private set; } = new(null, null, null);
         public FleetRead<IncomeRead> Income { get; private set; } = new(null, null, null);
         /// <summary>Loot per Voyage's sector rows over the Income window (fleet_voyage_loot_view): read with Income.</summary>
         public FleetRead<List<VoyageLootRow>> Loot { get; private set; } = new(null, null, null);
@@ -367,6 +369,7 @@ namespace XIVFleetCompanion
                 SharedSync = SharedSync with { Error = notSetUp };
                 Fcs = Fcs with { Error = notSetUp };
                 Salvage = Salvage with { Error = notSetUp };
+                BroughtBack = BroughtBack with { Error = notSetUp };
                 Income = Income with { Error = notSetUp };
                 Loot = Loot with { Error = notSetUp };
                 Ventures = Ventures with { Error = notSetUp };
@@ -406,7 +409,11 @@ namespace XIVFleetCompanion
                         SharedSync = await Read(conn, XIVFleetCompanion.SharedSync.Read, SharedSync);
                         Summary = await Read(conn, ReadSummary, Summary);
                         // The Summary's salvage total (quick), unless the Salvage page reads it now anyway.
-                        if (!money) Salvage = await Read(conn, ReadSalvage, Salvage);
+                        if (!money)
+                        {
+                            Salvage = await Read(conn, ReadSalvage, Salvage);
+                            BroughtBack = await Read(conn, SalvageBroughtBack.ReadAll, BroughtBack);
+                        }
                         Ventures = await Read(conn, ReadVentures, Ventures);
                         // The low-supply warnings per character, for the held counts' colours (the Characters list's).
                         if (!lists) Roster = await Read(conn, ReadRoster, Roster);
@@ -422,6 +429,7 @@ namespace XIVFleetCompanion
                     if (money)
                     {
                         Salvage = await Read(conn, ReadSalvage, Salvage);
+                        BroughtBack = await Read(conn, SalvageBroughtBack.ReadAll, BroughtBack);
                         Income = await Read(conn, ReadIncome, Income);
                         Loot = await Read(conn, ReadLoot, Loot);
                     }
@@ -444,9 +452,9 @@ namespace XIVFleetCompanion
                 {
                     var text = ReachFailure(ex);
                     if (subs) { Subs = Subs with { Error = text }; Alerts = Alerts with { Error = text }; RetainerCounts = RetainerCounts with { Error = text }; }
-                    if (supplies) { Supplies = Supplies with { Error = text }; Credits = Credits with { Error = text }; Summary = Summary with { Error = text }; Salvage = Salvage with { Error = text }; Ventures = Ventures with { Error = text }; }
+                    if (supplies) { Supplies = Supplies with { Error = text }; Credits = Credits with { Error = text }; Summary = Summary with { Error = text }; Salvage = Salvage with { Error = text }; BroughtBack = BroughtBack with { Error = text }; Ventures = Ventures with { Error = text }; }
                     if (lists) { Roster = Roster with { Error = text }; Retainers = Retainers with { Error = text }; Pcs = Pcs with { Error = text }; PcNotesRead = PcNotesRead with { Error = text }; Fcs = Fcs with { Error = text }; }
-                    if (money) { Salvage = Salvage with { Error = text }; Income = Income with { Error = text }; Loot = Loot with { Error = text }; }
+                    if (money) { Salvage = Salvage with { Error = text }; BroughtBack = BroughtBack with { Error = text }; Income = Income with { Error = text }; Loot = Loot with { Error = text }; }
                     if (parts) { Parts = Parts with { Error = text }; Routes = Routes with { Error = text }; Settings = Settings with { Error = text }; Forecasts = Forecasts with { Error = text }; SubSectors = SubSectors with { Error = text }; }
                     if (market) Market = Market with { Error = text };
                 }

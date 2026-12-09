@@ -193,6 +193,30 @@ internal static partial class Program
         await Exec(conn, "DROP TABLE fleet_market_settings_view, fleet_market_accounts_view, fleet_market_listings_view");
     }
 
+    // Salvage brought back: the app's answers for made-up voyages (its tests/salvage-brought-back-fixture.js).
+    private static void SalvageBroughtBackAgainstTheApp()
+    {
+        var file = System.IO.Path.Combine(AppContext.BaseDirectory, "salvage-brought-back-fixture.json");
+        using var doc = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(file));
+        static string Part(string? label, double gil, long pieces, int voyages) => $"{label ?? "-"}:{gil.ToString(System.Globalization.CultureInfo.InvariantCulture)}/{pieces}/{voyages}";
+        foreach (var c in doc.RootElement.GetProperty("cases").EnumerateArray())
+        {
+            var voyages = c.GetProperty("voyages").EnumerateArray().Select(v => (
+                At: DateTime.Parse(v.GetProperty("returned_at").GetString()!, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal),
+                Pieces: v.GetProperty("salvage_pieces").GetInt64(), Gil: v.GetProperty("gil").GetDouble(),
+                Account: v.GetProperty("account").ValueKind == System.Text.Json.JsonValueKind.Null ? null : v.GetProperty("account").GetString())).ToList();
+            var mine = SalvageBroughtBack.Work(voyages);
+            var e = c.GetProperty("expected");
+            string Show(BroughtBack? b) => b == null ? "none" : string.Join(" | ", new[] { $"{new DateTimeOffset(b.Since).ToUnixTimeMilliseconds()} {Part(null, b.Gil, b.Pieces, b.Voyages)}" }
+                .Concat(b.Months.Select(m => $"{m.Key} " + Part(m.Label, m.Gil, m.Pieces, m.Voyages))).Concat(b.Accounts.Select(a => Part(a.Label, a.Gil, a.Pieces, a.Voyages))).Append(b.MonthsText));
+            var app = e.ValueKind == System.Text.Json.JsonValueKind.Null ? "none" : string.Join(" | ", new[] { $"{e.GetProperty("since").GetInt64()} {Part(null, e.GetProperty("gil").GetDouble(), e.GetProperty("pieces").GetInt64(), e.GetProperty("voyages").GetInt32())}" }
+                .Concat(e.GetProperty("months").EnumerateArray().Select(m => $"{m.GetProperty("key").GetString()} " + Part(m.GetProperty("label").GetString(), m.GetProperty("gil").GetDouble(), m.GetProperty("pieces").GetInt64(), m.GetProperty("voyages").GetInt32())))
+                .Concat(e.GetProperty("accounts").EnumerateArray().Select(a => Part(a.GetProperty("label").ValueKind == System.Text.Json.JsonValueKind.Null ? null : a.GetProperty("label").GetString(), a.GetProperty("gil").GetDouble(), a.GetProperty("pieces").GetInt64(), a.GetProperty("voyages").GetInt32())))
+                .Append(e.GetProperty("hover").GetString()));
+            Check(Show(mine) == app, $"salvage brought back as the app's ({c.GetProperty("name").GetString()})" + (Show(mine) == app ? "" : $": {Show(mine)} vs {app}"));
+        }
+    }
+
     private static async Task MarketAgainstTheApp()
     {
         var file = System.IO.Path.Combine(AppContext.BaseDirectory, "market-fixture.json");
@@ -2511,6 +2535,13 @@ internal static partial class Program
             await Same("Parts", async c => (await FleetReader.ReadParts(c)).Needs);
             await Same("Parts' inputs", FleetReader.ReadPartsInputs, unordered: true);
             await Same("Salvage", FleetReader.ReadSalvage);
+            await Same("salvage brought back", SalvageBroughtBack.ReadAll);
+            {
+                // Two voyages: 3 + 1 + 2 pieces (24,000 + 9,000 + 57,000 gil, the HQ pair counted as normal) and 1 (8,000).
+                var back = (await SalvageBroughtBack.ReadAll(left)).Value;
+                Check(back != null && back.Gil == 98000 && back.Pieces == 7 && back.Voyages == 2 && back.Accounts.Sum(a => a.Gil) == 98000 && back.Months.Sum(m => m.Voyages) == 2,
+                    $"{label}: salvage brought back over every voyage, at the fixed prices ({back?.Line}; {back?.AccountsLine})");
+            }
             await Same("Income", FleetReader.ReadIncome, unordered: true);
             await Same("venture income", FleetReader.ReadVentures, unordered: true);
             await Same("items held", FleetReader.ReadHeldItems, unordered: true);
@@ -3055,6 +3086,7 @@ internal static partial class Program
         PartsAgainstTheApp();
         await PartsReadFromTheDatabase(conn);
         await MarketAgainstTheApp();
+        SalvageBroughtBackAgainstTheApp();
         MemoChecks();
         FcCreditChecks();
         SubCalculatorChecks();
