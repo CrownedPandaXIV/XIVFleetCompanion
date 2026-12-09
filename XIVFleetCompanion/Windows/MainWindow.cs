@@ -1145,7 +1145,8 @@ public partial class MainWindow : Window, IDisposable
         Hover("Subs with Fight Club builds ticked: from rank 85 they follow Fight Club's best build after repair kits");
         // In the app's order: account, the Roster's character order, then slot.
         var shownSubs = subs.Where(x => Matches(subsFilter, x.Character, x.SubName, x.Account, x.Build)).ToList();
-        if (shownSubs.Count == 0 && subs.Count > 0) { Ui.Text("Nothing matches."); return; }
+        if (subs.Count == 0) { Ui.Text("No built submarines found."); return; }
+        if (shownSubs.Count == 0) { Ui.Text("Nothing matches."); return; }
         SubsTable.Draw(shownSubs);
     }
 
@@ -1245,7 +1246,7 @@ public partial class MainWindow : Window, IDisposable
         ImGui.SameLine();
         ImGui.SetNextItemWidth(100 * ImGuiHelpers.GlobalScale);
         Ui.InputInt("##repairKitPrice", ref kitPriceDraft, 0);
-        Hover("What one Magitek repair material (repair kit) costs you: for the cost of what to buy here, Fight Club's gil a day after repairs and the Voyage Planner's repairs.");
+        Hover("What one Magitek repair material (repair kit) costs you, in gil: for the cost of what to buy, Fight Club's gil a day after repairs and the Voyage Planner's repairs.");
         kitPriceDraft = Math.Max(0, kitPriceDraft);
         ImGui.SameLine();
         Tinted(Palette.Gil, "gil");

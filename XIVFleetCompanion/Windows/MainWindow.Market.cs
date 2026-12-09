@@ -124,11 +124,11 @@ public partial class MainWindow
         if (m.Settings.LivePrices && reader.AskingUniversalis)
             Colored(Dim, m.Live == null ? "Getting live prices from Universalis..." : "Updating live prices from Universalis...");
         else if (m.Live is { Error: null } && marketCache.Working) Colored(Dim, "Working out the new prices...");
-        if (!m.Settings.LivePrices) Colored(Dim, "Live Market Prices is off: turn it on in Settings" + (WithApp ? " (here or in the app)" : "") + " to see the cheapest rivals and undercut listings.");
         if (live)
         {
             Heading("Undercut Listings");
-            Colored(Dim, "Your listings that someone else sells cheaper on the same world (same item and quality), from Universalis, with the cheapest on the data center and region. Biggest gap first.");
+            Note("Your listings that someone else sells cheaper on the same world (same item and quality), from Universalis, with the price on the data center and region. " +
+                 "A lone listing far below the others isn't counted, and prices are checked against the last week's sales: an amber price says what was skipped. Biggest gap first.");
             var undercut = kept.Undercut;
             if (undercut.Count == 0) Ui.Text(all.Any(x => x.Undercut) ? "Nothing matches." : "None of your listings is undercut on its world.");
             else
@@ -141,7 +141,8 @@ public partial class MainWindow
         }
 
         Heading("Listings Unsold for a While");
-        Colored(Dim, $"Up for {m.Settings.StaleDays} days or more, since the plugin first saw each listing (a repriced listing keeps its time). Oldest first.");
+        Note("Since the plugin first saw each listing (a repriced listing keeps its time). Prices are what you listed them at" +
+             (live ? "." : "; whether they are undercut is checked only with Live Market Prices on (Settings)."));
         StaleDaysEditor(m.Settings.StaleDays);
         var unsold = kept.Unsold;
         if (unsold.Count == 0) { Ui.Text(all.Any(x => x.Listing.Stale) ? "Nothing matches." : $"Nothing has been up for {m.Settings.StaleDays} days or more."); return; }

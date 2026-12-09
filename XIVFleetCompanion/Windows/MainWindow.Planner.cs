@@ -573,26 +573,23 @@ public partial class MainWindow
                 if (market != null)
                 {
                     var where = plannerPriceScope == "world" ? market.Names.World : plannerPriceScope == "dc" ? market.Names.Dc : market.Names.Region;
-                    Colored(Dim, $"expected, at market prices ({PlannerScopes.First(x => x.Key == plannerPriceScope).Label}{(!string.IsNullOrEmpty(where) ? $": {where}" : "")})");
-                    Hover("Items not on the market board at what a vendor pays; salvage at the Salvage page's prices.");
+                    Note($"expected, at market prices ({PlannerScopes.First(x => x.Key == plannerPriceScope).Label}{(!string.IsNullOrEmpty(where) ? $": {where}" : "")})");
                 }
                 else
                 {
-                    Colored(Dim, "expected, at vendor prices (salvage at the Salvage page's)");
+                    Note("expected, at vendor prices (salvage at the Salvage page's)");
                 }
                 ImGui.TableNextColumn();
                 BoxTitle("Gil per day", PlannerN(plan.GilPerDay), Palette.Gil);
-                Colored(Dim, $"{PlannerN(plan.VoyagesPerDay, 2)} voyages a day");
-                Hover("Sent out again as soon as it's back.");
+                Note($"sent out again as soon as it's back ({PlannerN(plan.VoyagesPerDay, 2)} voyages a day)");
                 ImGui.TableNextColumn();
                 BoxTitle("Experience per day", PlannerN(plan.ExpSure * plan.VoyagesPerDay), null);
-                Colored(Dim, $"up to {PlannerN(plan.ExpBest * plan.VoyagesPerDay)} with luck");
+                Note($"with the bonus it's sure of; up to {PlannerN(plan.ExpBest * plan.VoyagesPerDay)} with luck");
                 ImGui.TableNextColumn();
                 BoxTitle("Repairs", plan.KitsPerVoyage is double k ? $"{PlannerN(k * plan.VoyagesPerDay, 1)} kits a day" : "—", null);
                 var lasts = plan.Wear.All(w => w != null) ? plan.Wear.Min(w => w!.VoyagesLasting ?? int.MaxValue) : (int?)null;
-                Colored(Dim, (plan.RepairGilPerDay is > 0 ? $"{PlannerN(plan.RepairGilPerDay)} gil a day; " : "") +
-                             $"parts last {(lasts is int n && n != int.MaxValue ? $"{n} voyages" : "—")}");
-                Hover(plan.RepairGilPerDay is > 0 ? $"At {PlannerN(kitCost)} gil a kit." : "Set the repair kit price on the Supplies page for the gil.");
+                Note((plan.RepairGilPerDay is > 0 ? $"{PlannerN(plan.RepairGilPerDay)} gil a day at {PlannerN(kitCost)} a kit; " : "Set the repair kit price on the Supplies page for the gil; ") +
+                     $"parts last {(lasts is int n && n != int.MaxValue ? $"{n} voyages" : "—")}");
             }
         }
 
