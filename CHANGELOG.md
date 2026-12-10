@@ -3,6 +3,13 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.11 - 2026-12-10
+
+### Changed
+- **Matched to the app (parity audit):** with What do you run? set to retainers only, a Sub Calculator page (Voyage
+  Planner, Route Finder, Build Finder, Compare Builds, Levelling Plan) that's open goes back to the Summary, as the
+  other sub pages do.
+
 ## 2.7.10 - 2026-12-10
 
 ### Changed
