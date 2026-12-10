@@ -125,6 +125,12 @@ public sealed class FleetTable<T>
     /// chosen in the Columns list. Null: none.</summary>
     public Func<string, bool>? LeaveOut { get; set; }
 
+    /// <summary>Columns hidden to begin with for now, by key, as well as the ones marked Hidden (the Roster's sub or
+    /// retainer columns for what isn't run, as the app's). Null: none.</summary>
+    public Func<string, bool>? HiddenToBegin { get; set; }
+
+    private bool StartsHidden(FleetColumn<T> c) => c.Hidden || (HiddenToBegin?.Invoke(c.Key) ?? false);
+
     private List<FleetColumn<T>> Drawn() => LeaveOut == null ? Shown() : Shown().Where(c => !LeaveOut(c.Key)).ToList();
 
     /// <summary>While a row is drawn: whether it belongs with the row above (the same run key, the table not sorted).</summary>
@@ -149,13 +155,13 @@ public sealed class FleetTable<T>
             for (var i = 0; i < columns.Count; i++)
             {
                 var c = columns[i];
-                if (c.Hidden || list.Contains(c) || (known != null ? known.Contains(c.Key) : !c.New)) continue;
+                if (StartsHidden(c) || list.Contains(c) || (known != null ? known.Contains(c.Key) : !c.New)) continue;
                 var before = columns.Take(i).LastOrDefault(list.Contains);
                 list.Insert(before == null ? 0 : list.IndexOf(before) + 1, c);
             }
         }
         else
-            list.AddRange(columns.Where(c => !c.Hidden));
+            list.AddRange(columns.Where(c => !StartsHidden(c)));
         foreach (var locked in columns.Where(c => c.Locked && !list.Contains(c)).Reverse()) list.Insert(0, locked);
         return list;
     }

@@ -3,6 +3,15 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.10 - 2026-12-10
+
+### Changed
+- **Matched to the app (parity audit):**
+  - **Roster:** Synced by and FC points show by default. When What do you run? is retainers only, Ceruleum, Repair kits and
+    Submarines start hidden; when it's subs only, Retainers does. They can still be added in Columns.
+  - **PCs:** Venture Log shows by default.
+  - A table whose columns you've already chosen keeps your choice; "Reset columns" brings the new defaults.
+
 ## 2.7.9 - 2026-12-10
 
 ### Changed
