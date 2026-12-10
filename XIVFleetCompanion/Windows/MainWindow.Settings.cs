@@ -67,27 +67,31 @@ public partial class MainWindow
         }
         var names = st.PlayStyle switch { "subs" => "subs only", "retainers" => "retainers only", _ => "subs and retainers" };
         Colored(Dim, $"Your characters have {st.SubsBuilt} sub{(st.SubsBuilt == 1 ? "" : "s")} built and {st.RetainersWithClass} retainer{(st.RetainersWithClass == 1 ? "" : "s")} with a class. Showing: {names}.");
-        Colored(Dim, "Pages for what you don't run are left out: with subs only, Retainers; with retainers only, Salvage, Subs, Supplies, Parts and Route Optimization.");
+        Note("Tabs and Summary sections for what you do not run are left out. With subs only, the Retainers page is left out; with retainers only, Salvage, Subs, Supplies, Parts, Route Optimization and the Sub Calculator pages are.");
 
         // Live Market Prices.
         ImGui.Spacing();
+        Ui.Text("Live Market Prices");
         var live = pending && settingsPending.Live is { } l ? l : st.LivePrices;
-        if (Ui.Checkbox("Use live market prices from Universalis", ref live))
+        if (Ui.Checkbox("Use live prices from Universalis", ref live))
         {
             var on = live;
             settingsPending = (null, on, DateTime.Now);
             reader.Edit("Live Market Prices", async c => { await FleetEdits.SaveLivePrices(c, on); return null; });
         }
-        Hover("Universalis (universalis.app) collects market board prices from players. With this on, each item's market price on the "
-              + "character's world, data center and region (the cheapest listing, skipping a lone listing far below the others and checked against "
-              + "the last week's sales) is shown next to the vendor prices: on Income, Gil & Market and the Sub Calculator. The Parts page's "
-              + "Shopping List shows what its parts cost to buy from the cheapest listings. Only item numbers and world, data center or region "
-              + "names are sent. Prices are kept for 30 minutes.");
+        // As the app's note ("the plugin" where it says "the app").
+        Note("Universalis (universalis.app) collects market board prices from players. With this on, the plugin asks it for the listings and "
+              + "the last week's sales of each item on the character's home world, data center and region. The market price is the cheapest "
+              + "listing, skipping a lone listing far below the others and checked against those sales. It's shown next to the vendor prices: "
+              + "the market value of loot and venture rewards on the Income page, which of your listings someone sells cheaper on the "
+              + "Gil & Market page, and the Sub Calculator's loot. The Parts page's Shopping List shows what its parts and materials cost to "
+              + "buy from the cheapest listings (on the world, data center or region you pick there). Only item numbers and world, data center "
+              + "or region names are sent. Prices are kept for 30 minutes. Items not sold on the market board (such as salvage) keep their vendor price.");
 
         // Warnings.
         ImGui.Spacing();
         Ui.Text("Warnings");
-        void Box(string label, string id, ref int value, string after, string help)
+        void Box(string label, string id, ref int value, string after)
         {
             Ui.Text(label);
             ImGui.SameLine();
@@ -98,15 +102,15 @@ public partial class MainWindow
                 ImGui.SameLine();
                 Ui.Text(after);
             }
-            Hover(help);
         }
         ImGui.Indent();
         {
-            Box("Low repair kits below", "lowKits", ref kitsBox, "", "A character with fewer repair kits than this shows as low (0 turns it off).");
-            Box("Low ceruleum below", "lowCeruleum", ref ceruleumBox, "", "A character with less ceruleum than this shows as low (0 turns it off).");
-            Box("FC house not entered for", "houseDays", ref houseBox, "days", "1 to 44 days: the game demolishes a house not entered for 45.");
-            Box("A character counts as not synced when it is", "notSynced", ref notSyncedBox, "minutes behind the rest of its account",
-                "10 to 1440 minutes. Used by the Summary and the Character Roster's not-synced marks.");
+            Box("Low repair kits below", "lowKits", ref kitsBox, "");
+            Box("Low ceruleum below", "lowCeruleum", ref ceruleumBox, "");
+            Box("FC house not entered for", "houseDays", ref houseBox, "days");
+            Box("A character counts as not synced when it is", "notSynced", ref notSyncedBox, "minutes behind the rest of its account");
+            // As the app's: one line under the boxes.
+            Note("Used by the Summary and the Character Roster's red numbers and not-synced marks. 0 turns a low-supply warning off; the house warning is 1 to 44 days (the game demolishes at 45); not synced is 10 to 1440 minutes.");
             if (ImGui.Button("Save warnings"))
             {
                 var (k, c2, h, n) = (kitsBox, ceruleumBox, houseBox, notSyncedBox);

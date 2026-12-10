@@ -23,6 +23,9 @@ public partial class MainWindow
     private readonly Memo<List<ItemTotalRow>> fleetTotalsShown = new();
     private readonly Memo<List<(int Id, string Name)>> whereMatches = new();
     private readonly Memo<(List<ItemPlaces> All, List<ItemPlaces> Items, float[] Widths)> whereShown = new();
+    private readonly Memo<List<ItemTotalRow>> characterAggregateShown = new();
+    // "Aggregate totals across selected characters": one row per item (HQ apart), as the app.
+    private bool inventoryAggregate;
     private string whereIsItSearch = "";
     private bool whereByAccount = true;
     private FleetTable<HoldingRow>? characterInventoryTable;
@@ -126,9 +129,14 @@ public partial class MainWindow
         var roster = reader.Roster.Data ?? new List<RosterRow>();
         // In the Roster's order.
         ChooseList("Choose characters", "invChars", roster, c => c.Cid, c => $"{c.Character} ({c.World})", inventoryCharacters);
-        ImGui.SameLine();
-        CharacterInventoryTable.DrawControls();
+        if (!inventoryAggregate)
+        {
+            ImGui.SameLine();
+            CharacterInventoryTable.DrawControls();
+        }
         FilterBox(ref inventoryFilter, "inventory");
+        ImGui.SameLine();
+        Ui.Checkbox("Aggregate totals across selected characters##invAggregate", ref inventoryAggregate);
         HideEquippedBox();
         if (inventoryCharacters.Count == 0)
         {
@@ -141,7 +149,24 @@ public partial class MainWindow
         DrawHoldings(key, CharacterInventoryTable, characterHoldingsShown, rows => rows
             .Where(h => !(plugin.Configuration.HideEquippedGear && h.Equipped))
             .OrderBy(h => h.SortIndex).ThenBy(h => h.Who).ThenBy(h => h.Kind == "retainer" ? 1 : 0).ThenBy(h => h.HireOrder)
-            .ThenBy(h => FleetOrder.CharacterLocation(h)).ThenBy(h => ItemName(h.ItemId, h.Hq)).ToList());
+            .ThenBy(h => FleetOrder.CharacterLocation(h)).ThenBy(h => ItemName(h.ItemId, h.Hq)).ToList(),
+            aggregate: inventoryAggregate ? characterAggregateShown : null);
+    }
+
+    // The aggregate view: always Item and Quantity, most held first, then by name (as the app).
+    private static void DrawAggregate(List<ItemTotalRow> totals)
+    {
+        using var table = Ui.Table("##invAggregate", 2, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.Resizable | ImGuiTableFlags.ScrollY);
+        if (!table) return;
+        Ui.SetupColumn("Item");
+        Ui.SetupColumn("Quantity");
+        Ui.HeadersRow();
+        foreach (var t in totals)
+        {
+            Ui.NextRow();
+            Ui.NextColumn(); Ui.Text(ItemName(t.ItemId, t.Hq));
+            Ui.NextColumn(); RightNumber(t.Total);
+        }
     }
 
     private void DrawFcInventory()
@@ -165,7 +190,8 @@ public partial class MainWindow
 
     // What the Inventory page read for key, or why not yet.
     // emptyNote: said after "Nothing held." (the FC chests: why one may be empty, as the app).
-    private void DrawHoldings(string key, FleetTable<HoldingRow> table, Memo<List<HoldingRow>> shown, Func<IEnumerable<HoldingRow>, List<HoldingRow>> order, string emptyNote = "")
+    private void DrawHoldings(string key, FleetTable<HoldingRow> table, Memo<List<HoldingRow>> shown, Func<IEnumerable<HoldingRow>, List<HoldingRow>> order, string emptyNote = "",
+        Memo<List<ItemTotalRow>>? aggregate = null)
     {
         if (reader.HoldingsKey != key || reader.Holdings.Data == null)
         {
@@ -178,6 +204,13 @@ public partial class MainWindow
         var list = shown.Get(() => order(data.Where(h => Matches(inventoryFilter, ItemName(h.ItemId, h.Hq), h.Who, h.Place))),
             data, inventoryFilter, plugin.Configuration.HideEquippedGear);
         if (list.Count == 0) { Ui.Wrapped(inventoryFilter.Length > 0 ? "Nothing matches." : "Nothing held." + emptyNote); return; }
+        if (aggregate != null)
+        {
+            DrawAggregate(aggregate.Get(() => list.GroupBy(h => (h.ItemId, h.Hq))
+                .Select(g => new ItemTotalRow(g.Key.ItemId, g.Key.Hq, g.Sum(h => h.Quantity)))
+                .OrderByDescending(t => t.Total).ThenBy(t => ItemName(t.ItemId, t.Hq), StringComparer.CurrentCulture).ToList(), list));
+            return;
+        }
         table.Draw(list);
     }
 

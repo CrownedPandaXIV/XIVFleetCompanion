@@ -97,7 +97,7 @@ public class SettingsTab : IDisposable
     // (configuration.UseRemoteConnection says which of the two once offered, ConnectionSlot).
     public void DrawDatabaseConnection()
     {
-        Ui.Text("Database connection");
+        Ui.Text("Database Connection");
         using (ImRaii.PushColor(ImGuiCol.Text, Theme.Status(configuration.Theme, configuration.ColourBlindStatus).Dim))
             Ui.Wrapped("The same details as on your other PCs: Database tools → What another PC needs shows them on the PC that keeps the database.");
 
@@ -272,7 +272,7 @@ public class SettingsTab : IDisposable
 
         // The look of this window (Theme.cs): only it changes, never the game or other plugins. The app has the same looks.
         ImGui.Spacing();
-        Ui.Text("Look:");
+        Ui.Text("Look");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
         var current = Theme.Info(configuration.Theme);
@@ -303,7 +303,7 @@ public class SettingsTab : IDisposable
             configuration.Save();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Blue for fine, yellow for a look, orange-red for urgent, in place of green, amber and red: told apart with every common kind of colour blindness.");
+            ImGui.SetTooltip("Blue for fine, yellow for a look, orange-red for urgent, in place of green, amber and red: told apart with every common kind of colour blindness. Gil, addresses, Free Companies and classes are then in plain text.");
 
         ImGui.Spacing();
         DrawCharacters();

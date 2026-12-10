@@ -82,7 +82,7 @@ public partial class MainWindow
         {
             if (ImGui.SmallButton($"{FontAwesomeIcon.ChartLine.ToIconString()}##trend{kind}{id}")) OpenTrendDetail(kind, id, name);
         }
-        Hover($"Trends for {name}");
+        Hover($"Show trends for {name}");
     }
 
     // ---- Building a chart's request ----

@@ -105,10 +105,17 @@ public partial class MainWindow
             var reading = !lvEverySector && f0?.ReadAt != null;
             if (reading)
             {
+                const string chanceHelp = "Pepper's guide: about 20-30% for each sector a voyage goes through. The plan counts on the expected number of voyages; the game may open one sooner or later.";
                 ImGui.SameLine(0, 12 * scale);
+                Ui.Text("Chance to open a sector");
+                Hover(chanceHelp);
+                ImGui.SameLine();
                 ImGui.SetNextItemWidth(90 * scale);
-                if (ImGui.InputInt("% chance to open a sector##lvChance", ref lvUnlockPct, 5)) lvUnlockPct = Math.Clamp(lvUnlockPct, 1, 100);
-                Hover("Pepper's guide: about 20-30% for each sector a voyage goes through. The plan counts on the expected number of voyages; the game may open one sooner or later.");
+                if (ImGui.InputInt("##lvChance", ref lvUnlockPct, 5)) lvUnlockPct = Math.Clamp(lvUnlockPct, 1, 100);
+                Hover(chanceHelp);
+                ImGui.SameLine();
+                Ui.Text("%");
+                Hover(chanceHelp);
             }
             Colored(Dim, lvEverySector ? "Every sector, as if all were discovered."
                 : lvFc == LvNewFc ? "From a new Free Company's sectors (only A and B discovered), opening more on the way: each voyage through a sector has a chance to open each one it leads to, and the plan counts on the expected number of voyages."

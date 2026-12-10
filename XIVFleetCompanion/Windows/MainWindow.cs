@@ -631,6 +631,7 @@ public partial class MainWindow : Window, IDisposable
         {
             if (ImGui.Button(reader.Busy ? "Reading..." : "Refresh")) reader.ReadIfDue(everything: true);
         }
+        Hover("Reload what is on screen from the database. The plugin sends new data on its own schedule.");
     }
 
     private static string Days(double? days, double? perDay) =>

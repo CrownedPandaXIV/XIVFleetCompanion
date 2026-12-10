@@ -436,7 +436,8 @@ public partial class MainWindow
         if (pcToRemove != key)
         {
             if (ImGui.SmallButton($"Remove##pc{key}")) pcToRemove = key;
-            Hover("A PC no longer used (or renamed): its row goes. If the plugin still runs there, it comes back at its next sync.");
+            Hover("Remove this PC from the list (a PC no longer used, or renamed)\nThis removes the PC's row and its last \"Check what I can see\" result. Characters and their data stay.\n" +
+                  "If the plugin still runs there, the PC comes back at its next sync.");
             return;
         }
         using (ImRaii.PushColor(ImGuiCol.Button, Red with { W = 0.6f }))
