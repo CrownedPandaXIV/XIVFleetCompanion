@@ -205,7 +205,7 @@ public partial class MainWindow
         new("targetGil", "Target gil/day", s => GilDayCell(s.TargetGilDay, NoTargetGil), s => s.TargetGilDay ?? double.MinValue, s => s.TargetGilDay == null),
         new("gain", "Gil/day gain", s =>
         {
-            if (s.Gain is double g) TableCells.Right((g >= 0 ? "+" : "−") + Gil(Math.Abs(g)), g > 0 ? Green : g < 0 ? Red : (Vector4?)null);
+            if (s.Gain is double g) TableCells.Right((g >= 0 ? "+" : "−") + Gil(Math.Abs(g)), g > 0 ? Green : g < 0 ? Red : Palette.Gil);
             else { Colored(Dim, "—"); Hover("Its current route isn't in Fight Club, so the gain can't be worked out: it should still switch."); }
         }, s => s.Gain ?? double.MinValue, s => s.Gain == null),
         new("planner", "Voyage Planner", s => { if (Ui.SmallButton($"Open in Voyage Planner##planner{s.Cid}{s.SubName}")) OpenInPlanner(s.Cid, s.SubName); Hover("Open this sub's build and route in Sub Calculator → Voyage Planner."); }, New: true),

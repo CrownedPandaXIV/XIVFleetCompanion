@@ -3,6 +3,20 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.9 - 2026-12-10
+
+### Changed
+- **Matched to the app (parity audit):**
+  - **Market:** Undercut Listings no longer has a Total column; in Listings Unsold for a While, Total comes before
+    the Market on columns. The Account column shows by default. Up for is no longer amber, and Vendor price and
+    "None" are no longer dimmed.
+  - **PCs:** the account is its own Account column after PC, not in brackets beside the PC's name.
+  - **Retainers:** Owner comes before Retainer.
+  - A table whose columns you've already chosen keeps your choice; "Reset columns" brings the new order.
+- **Gil in gold everywhere:** every gil amount that wasn't green, amber or red is now gold, as in the app: Market's
+  Cheaper by, Vendor price and rival prices, a gain of 0 on Routes, the repair figures in the Planner's Repairs note,
+  each account's figure under Salvage brought back, and the gil columns you can add to tables.
+
 ## 2.7.8 - 2026-12-09
 
 ### Changed

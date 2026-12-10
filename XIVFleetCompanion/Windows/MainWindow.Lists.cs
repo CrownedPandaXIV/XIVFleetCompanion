@@ -180,7 +180,6 @@ public partial class MainWindow
     private FleetTable<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check, List<FleetReader.GearSlot> Slots)> RetainersTable => retainersTable ??=
         new FleetTable<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check, List<FleetReader.GearSlot> Slots)>("retainers", plugin.Configuration, new List<FleetColumn<(RetainerRow R, string Job, string Venture, double? Ilvl, string? Check, List<FleetReader.GearSlot> Slots)>>
     {
-        new("retainer", "Retainer", x => Ui.Text(x.R.Name), x => x.R.Name, Locked: true),
         // The owner once, on their first retainer (while the table isn't sorted by a column).
         new("owner", "Owner", x =>
         {
@@ -188,6 +187,7 @@ public partial class MainWindow
             CharacterCell(x.R.Owner, x.R.World);
             if (x.R.Account.Length > 0) Hover($"Account: {x.R.Account}");
         }, x => x.R.Owner),
+        new("retainer", "Retainer", x => Ui.Text(x.R.Name), x => x.R.Name, Locked: true),
         new("account", "Account", x => Ui.Text(x.R.Account.Length > 0 ? x.R.Account : "—"), x => x.R.Account, Hidden: true),
         // The class in its role's colour, the level softer.
         new("job", "Class/Level", x =>
@@ -358,7 +358,8 @@ public partial class MainWindow
 
     private FleetTable<PcRow> PcsTable => pcsTable ??= new FleetTable<PcRow>("pcs", plugin.Configuration, new List<FleetColumn<PcRow>>
     {
-        new("pc", "PC", p => Ui.Text(p.Account.Length > 0 ? $"{p.Pc} ({p.Account})" : p.Pc), p => p.Pc, Locked: true),
+        new("pc", "PC", p => Ui.Text(p.Pc), p => p.Pc, Locked: true),
+        new("account", "Account", p => Ui.Text(p.Account.Length > 0 ? p.Account : "—"), p => p.Account),
         new("plugin", "Plugin", p =>
         {
             var newest = reader.Pcs.Data?.Select(x => x.PluginVersion).Aggregate("0", (v, x) => FleetReader.CompareVersions(x, v) > 0 ? x! : v) ?? "0";

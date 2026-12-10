@@ -98,7 +98,9 @@ public partial class MainWindow
             Runs(T($"Brought back since {back.SinceText}: ", Dim), GilRun(back.Gil));
         ImGui.EndGroup();
         Hover(back.MonthsText);
-        if (full && back.AccountsLine is { } accounts) Colored(Dim, accounts);
+        // Each account's figure, the gil in gold (the line AccountsLine gives, in pieces).
+        if (full && back.AccountsLine != null)
+            Runs(back.Accounts.SelectMany((a, i) => new[] { T($"{(i > 0 ? " · " : "")}{a.Label ?? "Ungrouped"}: ", Dim), GilRun(a.Gil) }).ToArray());
     }
 
     private FleetTable<IncomeRow> IncomeTable => incomeTable ??= new FleetTable<IncomeRow>("income", plugin.Configuration, new List<FleetColumn<IncomeRow>>

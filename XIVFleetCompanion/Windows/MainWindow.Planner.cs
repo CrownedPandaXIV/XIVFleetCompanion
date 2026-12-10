@@ -588,8 +588,10 @@ public partial class MainWindow
                 ImGui.TableNextColumn();
                 BoxTitle("Repairs", plan.KitsPerVoyage is double k ? $"{PlannerN(k * plan.VoyagesPerDay, 1)} kits a day" : "—", null);
                 var lasts = plan.Wear.All(w => w != null) ? plan.Wear.Min(w => w!.VoyagesLasting ?? int.MaxValue) : (int?)null;
-                Note((plan.RepairGilPerDay is > 0 ? $"{PlannerN(plan.RepairGilPerDay)} gil a day at {PlannerN(kitCost)} a kit; " : "Set the repair kit price on the Supplies page for the gil; ") +
-                     $"parts last {(lasts is int n && n != int.MaxValue ? $"{n} voyages" : "—")}");
+                var partsLast = $"parts last {(lasts is int n && n != int.MaxValue ? $"{n} voyages" : "—")}";
+                if (plan.RepairGilPerDay is > 0)
+                    Runs(T(PlannerN(plan.RepairGilPerDay), Palette.Gil), T(" gil a day at ", Dim), T(PlannerN(kitCost), Palette.Gil), T($" a kit; {partsLast}", Dim));
+                else Note($"Set the repair kit price on the Supplies page for the gil; {partsLast}");
             }
         }
 
