@@ -301,7 +301,7 @@ public partial class MainWindow
             new("character", "Character", s => { if (s.Character != null) CharacterCell(s.Character, s.World ?? ""); else Colored(Dim, "—"); }, s => s.Character ?? "", Locked: true),
             new("account", "Account", s => Ui.Text(string.IsNullOrEmpty(s.Account) ? "—" : s.Account), s => s.Account ?? "", Hidden: true),
             new("sub", "Sub", s => Ui.Text(s.SubName ?? "—"), s => s.SubName ?? ""),
-            new("route", "Route", s => { Ui.Text(s.Route); Hover("The route it ran most often"); }, s => s.Route),
+            new("route", "Route", s => Ui.Text(s.Route), s => s.Route),
             new("voyages", "Voyages", s => RightNumber(s.Voyages), s => s.Voyages),
             new("perVoyage", "Vendor gil / voyage", s => GilCell((long)SubRoutes.Round(s.PerVoyage)), s => s.PerVoyage),
             new("perDay", "Vendor value / day", s => TableCells.Right(Gil(s.PerDay), Green), s => s.PerDay),

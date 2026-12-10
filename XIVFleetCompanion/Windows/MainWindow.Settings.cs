@@ -184,7 +184,6 @@ public partial class MainWindow
                 }, 1, null);
             }
         }
-        Hover("Save the spreadsheet as an Excel file (.xlsx) first: in Google Sheets, File → Download → Microsoft Excel.");
         if (fightClubReading) Colored(Dim, "Reading the file...");
         if (fightClubDone != null) Colored(fightClubDone.StartsWith("Imported", StringComparison.Ordinal) ? Green : Amber, fightClubDone);
 

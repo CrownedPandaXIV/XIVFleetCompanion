@@ -117,7 +117,7 @@ public partial class MainWindow
         Colored(Dim, "The build each sub should have from a rank: for some slots and maybe one character. A sub with Fight Club builds ticked (Subs page) follows Fight Club's builds from rank 85 instead." + (WithApp ? " Changes are saved for the app too." : ""));
         var characters = parts.Inputs.Characters.OrderBy(c => c.SortIndex ?? int.MaxValue).ThenBy(c => c.Name, StringComparer.Ordinal).ToList();
         var rules = parts.Inputs.Rules.OrderBy(r => r.Rank).ThenBy(r => r.Id).Select(DraftOf).Concat(newRules).ToList();
-        if (ImGui.Button("Add a rule##subRules")) newRules.Add(new RuleDraft());
+        if (ImGui.Button("Add Rule##subRules")) newRules.Add(new RuleDraft());
         void SubRulesTable()
         {
             using var table = Ui.Table("##subRules", 9, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit);

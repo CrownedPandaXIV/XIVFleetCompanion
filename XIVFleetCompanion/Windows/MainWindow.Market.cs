@@ -120,10 +120,7 @@ public partial class MainWindow
                 compared.Where(x => x.Listing.Stale).OrderByDescending(x => x.Listing.AgeDays).ToList());
         }
         if (m.Live?.Error is { } error) Colored(Amber, $"Live prices: {error}");
-        else if (m.Live?.Stale is { } old) Colored(Amber, $"Some live prices are from {old.Since.ToLocalTime():g}: {old.Problem} They update at the next read.");
-        if (m.Settings.LivePrices && reader.AskingUniversalis)
-            Colored(Dim, m.Live == null ? "Getting live prices from Universalis..." : "Updating live prices from Universalis...");
-        else if (m.Live is { Error: null } && marketCache.Working) Colored(Dim, "Working out the new prices...");
+        else if (m.Live?.Stale is { } old) Colored(Amber, $"Some live prices are from {old.Since.ToLocalTime():g}: {old.Problem} They update at the next refresh.");
         if (live)
         {
             Heading("Undercut Listings");

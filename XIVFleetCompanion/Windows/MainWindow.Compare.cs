@@ -47,6 +47,7 @@ public partial class MainWindow
     private System.Threading.CancellationTokenSource? cmpCancel;
     private string? cmpError; // the last working out's failure, shown instead of an old answer
     private bool cmpPricedAtMarket; // the table's gil heading: market or vendor prices
+    private string? cmpPricedPlace; // and where, for market prices (as the app)
     private string cmpWorkKey = "";
 
     private static readonly (string Key, string Label, bool Gil, string? Hover, int Digits)[] CmpVoyageRows =
@@ -263,10 +264,11 @@ public partial class MainWindow
         // Only an answer for these builds in this mode.
         var result = cmpResult is { } r0 && r0.Mode == mode && r0.Columns.Count == cmpBuilds.Count ? r0 : null;
         cmpPricedAtMarket = cmpMarket != null;
+        cmpPricedPlace = cmpPlace;
         using (WorkingDim(working)) CmpTable(g, result, mode);
         ImGui.Spacing();
         using (ImRaii.PushColor(ImGuiCol.Text, Dim))
-            Ui.Wrapped($"Numbers as the Voyage Planner works them out, gil at {(cmpMarket != null ? $"market prices ({cmpPlace})" : "vendor prices")}. Best route each: as the Route Finder ranks them (up to 5 stops), only through " +
+            Ui.Wrapped("Numbers as the Voyage Planner works them out. Best route each: as the Route Finder ranks them (up to 5 stops), only through " +
                        "sectors the Free Company has discovered. A build that can't fly the route shows why instead of numbers.");
     }
 
@@ -421,7 +423,7 @@ public partial class MainWindow
                 c.Check.Short > 0 ? Red : Best("spare", i) ? Green : null);
         }
 
-        Group($"Voyage · gil at {(cmpPricedAtMarket ? "market" : "vendor")} prices");
+        Group(cmpPricedAtMarket ? $"Voyage · gil at market prices ({cmpPricedPlace})" : "Voyage · gil at vendor prices");
         foreach (var (k, label, gil, hover, digits) in CmpVoyageRows)
         {
             Label(label, hover);

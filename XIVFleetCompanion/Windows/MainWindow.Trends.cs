@@ -457,7 +457,7 @@ public partial class MainWindow
         {
             var picked = TrendChart("trends", result.Timestamps, lines, 320 * scale, loading);
             if (picked != null) trendZoom = picked;
-            Colored(Dim, "Drag across the chart to zoom into that span; hover for the values.");
+            Colored(Dim, "Drag across the chart to zoom into that span.");
         }
         if (lines.Count > 1)
         {
