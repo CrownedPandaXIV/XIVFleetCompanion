@@ -3,6 +3,12 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.14 - 2026-12-10
+
+### Changed
+- **Free Company Inventory matched to the app:** the "Aggregate totals across selected FCs" box, one row per item
+  with its total, most held first (the column choices are hidden while it's on).
+
 ## 2.7.13 - 2026-12-10
 
 ### Changed

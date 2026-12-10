@@ -23,9 +23,9 @@ public partial class MainWindow
     private readonly Memo<List<ItemTotalRow>> fleetTotalsShown = new();
     private readonly Memo<List<(int Id, string Name)>> whereMatches = new();
     private readonly Memo<(List<ItemPlaces> All, List<ItemPlaces> Items, float[] Widths)> whereShown = new();
-    private readonly Memo<List<ItemTotalRow>> characterAggregateShown = new();
+    private readonly Memo<List<ItemTotalRow>> characterAggregateShown = new(), fcAggregateShown = new();
     // "Aggregate totals across selected characters": one row per item (HQ apart), as the app.
-    private bool inventoryAggregate;
+    private bool inventoryAggregate, fcInventoryAggregate;
     private string whereIsItSearch = "";
     private bool whereByAccount = true;
     private FleetTable<HoldingRow>? characterInventoryTable;
@@ -173,9 +173,14 @@ public partial class MainWindow
     {
         var fcs = reader.Fcs.Data ?? new List<FcRow>();
         ChooseList("Choose Free Companies", "invFcs", fcs, f => f.FcId, f => f.Name.Length > 0 ? f.Name : $"FC {f.FcId}", inventoryFcs);
-        ImGui.SameLine();
-        FcInventoryTable.DrawControls();
+        if (!fcInventoryAggregate)
+        {
+            ImGui.SameLine();
+            FcInventoryTable.DrawControls();
+        }
         FilterBox(ref inventoryFilter, "inventory");
+        ImGui.SameLine();
+        Ui.Checkbox("Aggregate totals across selected FCs##invFcAggregate", ref fcInventoryAggregate);
         if (inventoryFcs.Count == 0)
         {
             Ui.Wrapped("Choose one or more Free Companies to see what their chests hold.");
@@ -185,7 +190,8 @@ public partial class MainWindow
         var key = "fcs:" + Ids(ids);
         reader.ReadHoldingsIfDue(key, "kind = 'fc' AND container BETWEEN 20000 AND 20004", "fc_id", ids.Cast<object>().ToList());
         DrawHoldings(key, FcInventoryTable, fcHoldingsShown, rows => rows.OrderBy(h => h.Who).ThenBy(h => h.Container).ThenBy(h => ItemName(h.ItemId, h.Hq)).ToList(),
-            " The chest may be empty, or Allagan Tools hasn't seen it yet: it only knows a Free Company chest once it has been opened in the game.");
+            " The chest may be empty, or Allagan Tools hasn't seen it yet: it only knows a Free Company chest once it has been opened in the game.",
+            fcInventoryAggregate ? fcAggregateShown : null);
     }
 
     // What the Inventory page read for key, or why not yet.
