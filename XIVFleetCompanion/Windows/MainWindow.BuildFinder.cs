@@ -271,8 +271,6 @@ public partial class MainWindow
         ImGui.Spacing();
         FinderSlotFilters();
         var filtered = finderSlots.Any(f => f != null && !(f.Own && inputs == null));
-        if (inputs == null && finderSlots.Any(f => f is { Own: true }))
-            Colored(Amber, "Your parts haven't been read yet: \"Ones I own\" counts any part until they are.");
         var tally = new List<(string, Vector4?)>();
         if (filtered) { tally.Add(($"{PlannerN(result.Unfiltered)}", null)); tally.Add((" builds · ", Dim)); }
         tally.Add(($"{PlannerN(result.Total)}", null));

@@ -3,6 +3,19 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.15 - 2026-12-10
+
+### Changed
+- **More matched to the app (parity audit):**
+  - Trends: the note under the chart reads as the app's.
+  - Parts, Sub Rules: the button is "Add Rule".
+  - Income: the Route column has no hover, as the app.
+  - Compare Builds: the Voyage heading names where market prices are from, and the note under the table no longer
+    repeats it.
+  - Gil & Market: old live prices "update at the next refresh"; no loading lines while live prices are fetched.
+  - Build Finder: no "Your parts haven't been read yet" line.
+  - Settings: the Import Fight Club Data button has no hover (the note beside it says the same).
+
 ## 2.7.14 - 2026-12-10
 
 ### Changed
