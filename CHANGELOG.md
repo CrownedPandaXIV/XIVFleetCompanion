@@ -3,6 +3,12 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.12 - 2026-12-10
+
+### Changed
+- **Matched to the app (parity audit):** the Summary's trend charts leave out Ceruleum, Repair kits and Salvage value
+  when What do you run? is retainers only, rather than when no subs have been read.
+
 ## 2.7.11 - 2026-12-10
 
 ### Changed
