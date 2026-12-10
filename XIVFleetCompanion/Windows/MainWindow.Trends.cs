@@ -648,7 +648,8 @@ public partial class MainWindow
     private void DrawTrendTiles()
     {
         reader.ReadTrendsIfDue();
-        var hasSubs = reader.Subs.Data is { Count: > 0 };
+        // As the app's: the sub figures only when What do you run? includes subs.
+        var hasSubs = reader.Settings.Data?.UsesSubs ?? true;
         var metrics = TileKeys.Select(TrendsMath.Metric).Where(m => hasSubs || !m.ForSubs).ToList();
         Heading("Trends, last 30 days");
         if (reader.Trends.Data == null)
