@@ -102,7 +102,7 @@ public partial class MainWindow
             if (c.FcName == null) Colored(Dim, "—"); else Tinted(Palette.Fc, c.FcName);
             if (c.FcPoints.HasValue) Hover($"{c.FcPoints.Value:N0} FC points");
         }, c => c.FcName ?? "", c => c.FcName == null),
-        new("fcPoints", "FC points", c => RightNumber(c.FcPoints, Palette.FcPoints), c => c.FcPoints ?? 0, c => c.FcPoints == null, Hidden: true),
+        new("fcPoints", "FC points", c => RightNumber(c.FcPoints, Palette.FcPoints), c => c.FcPoints ?? 0, c => c.FcPoints == null),
         new("house", "House", c => { if (c.House == null) Colored(Dim, "—"); else Tinted(Palette.Address, c.House); }, c => c.House ?? "", c => c.House == null),
         new("gil", "Gil", c => GilCell(c.Gil), c => c.Gil),
         new("ceruleum", "Ceruleum", c =>
@@ -140,7 +140,7 @@ public partial class MainWindow
             Hover(c.LoginPc != null && c.LoggedInAt.HasValue
                 ? $"Last played {c.LoggedInAt.Value:g} on the PC or account that syncs it. Only that one syncs the character; others that have it leave it alone."
                 : "No login recorded yet: every game that has the character syncs it.");
-        }, c => FleetReader.SyncedBy(c.LoginPc, c.LoginLabel), Hidden: true),
+        }, c => FleetReader.SyncedBy(c.LoginPc, c.LoginLabel)),
         new("remove", "Remove", RemoveCharacterCell, New: true),
     }, c => c.Account, "characters", rows =>
     {
@@ -155,6 +155,10 @@ public partial class MainWindow
         reader.ReadIfDue(withLists: true);
         RefreshButton();
         ImGui.SameLine();
+        // As the app's: columns for what isn't run (What do you run?) start hidden; they can still be added in Columns.
+        var subsOn = reader.Settings.Data?.UsesSubs ?? true;
+        var retainersOn = reader.Settings.Data?.UsesRetainers ?? true;
+        RosterTable.HiddenToBegin = k => (!subsOn && k is "ceruleum" or "repairKits" or "subs") || (!retainersOn && k == "retainers");
         RosterTable.DrawControls();
         FilterBox(ref rosterFilter, "roster");
         ReadLine(reader.Roster, FleetReader.ListsEvery);
@@ -399,7 +403,7 @@ public partial class MainWindow
         new("subtracker", "Submarine Tracker", p => { YesNoCell(p.SubmarineTracker, Dim); Hover("Submarine Tracker running in that game (loot per voyage; only needed with subs)"); },
             p => YesNo(p.SubmarineTracker)),
         new("ventures", "Venture Log", p => { YesNoCell(p.VentureLog, Dim); Hover("AutoRetainer's venture statistics found: what each retainer's ventures brought back (only with retainers)"); },
-            p => YesNo(p.VentureLog), Hidden: true),
+            p => YesNo(p.VentureLog)),
         new("problems", "Could not see", p =>
         {
             if (p.Problems.Count == 0) { Colored(Green, "Nothing"); return; }
