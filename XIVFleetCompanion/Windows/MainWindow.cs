@@ -188,7 +188,8 @@ public partial class MainWindow : Window, IDisposable
     /// <summary>Whether a page is shown for what the player runs (the app's shared/play-style.js hiddenViews).</summary>
     public static bool PageUsed(Tab tab, bool subs, bool retainers) => tab switch
     {
-        Tab.Salvage or Tab.Subs or Tab.Supplies or Tab.Parts or Tab.Routes => subs,
+        Tab.Salvage or Tab.Subs or Tab.Supplies or Tab.Parts or Tab.Routes
+            or Tab.Planner or Tab.RouteFinder or Tab.BuildFinder or Tab.Compare or Tab.Levelling => subs,
         Tab.Retainers => retainers,
         _ => true,
     };
