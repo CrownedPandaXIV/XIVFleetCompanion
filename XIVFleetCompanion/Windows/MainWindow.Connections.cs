@@ -37,7 +37,7 @@ public partial class MainWindow
     private void DrawConnectionsInUse()
     {
         if (plugin.OnThisPc || plugin.Configuration.FleetStore != FleetStoreChoice.SharedDatabase) return;
-        if (!ImGui.CollapsingHeader("Connections in use")) { connectionsAsked = false; return; }
+        if (!ImGui.CollapsingHeader("Connections in Use")) { connectionsAsked = false; return; }
         if (!connectionsAsked) ReadConnections();
         Colored(Dim, "Each PC's app and plugin takes some of the database's connection slots. When they run out, the plugins can't sync. " +
                      "Other: anything else connected, such as pgAdmin.");

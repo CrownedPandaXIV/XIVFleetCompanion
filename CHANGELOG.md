@@ -3,6 +3,29 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.14 - 2026-12-10
+
+### Changed
+- **Free Company Inventory matched to the app:** the "Aggregate totals across selected FCs" box, one row per item
+  with its total, most held first (the column choices are hidden while it's on).
+
+## 2.7.13 - 2026-12-10
+
+### Changed
+- **Settings matched to the app (parity audit):**
+  - What do you run?: the app's note, which now says the Sub Calculator pages are left out with retainers only too.
+  - Live Market Prices has its heading, the checkbox reads "Use live prices from Universalis", and the app's full
+    note shows under it rather than in a hover.
+  - The colour-blind option's hover adds that gil, addresses, Free Companies and classes are then in plain text.
+  - Headings as the app's: Database Connection, Connections in Use, Look.
+  - Warnings: one note under the boxes, as the app's, in place of a hover on each box.
+- **More matched to the app:**
+  - Character Inventory has the app's "Aggregate totals across selected characters" box: one row per item with its
+    total, most held first (the column choices are hidden while it's on).
+  - Levelling Plan: "Chance to open a sector" before the box and "%" after it, as the app.
+  - PCs: the Remove hover uses the app's wording.
+  - Trends icons say "Show trends for ...", and Refresh has the app's hover.
+
 ## 2.7.12 - 2026-12-10
 
 ### Changed
