@@ -127,10 +127,10 @@ public partial class MainWindow
         new("expected", "Expected / day", c =>
         {
             var e = ExpectedOf(c.Cid);
-            if (e?.Expected is not double x) { Colored(Dim, "—"); Hover("None of its subs is on a route Fight Club lists."); return; }
+            if (e?.Expected is not double x) { Colored(Dim, "—"); return; }
             TableCells.Right(Gil(x) + (e.Value.Unmatched > 0 ? " *" : ""), Palette.Gil);
             if (e.Value.Unmatched > 0)
-                Hover($"{e.Value.Unmatched} of {c.Subs} sub{(c.Subs == 1 ? " is" : "s are")} on a route Fight Club doesn't list, so {(e.Value.Unmatched == 1 ? "it is" : "they are")} left out of expected.");
+                Hover($"{e.Value.Unmatched} of {c.Subs} sub{(c.Subs == 1 ? " is" : "s are")} on a route Fight Club does not list, so {(e.Value.Unmatched == 1 ? "it is" : "they are")} left out of expected.");
         }, c => ExpectedOf(c.Cid)?.Expected ?? double.MinValue, c => ExpectedOf(c.Cid)?.Expected == null),
         // Real net less expected, signed, coloured as Of expected (as the app's Difference / day).
         new("difference", "Difference / day", c =>
@@ -303,7 +303,7 @@ public partial class MainWindow
             new("voyages", "Voyages", s => RightNumber(s.Voyages), s => s.Voyages),
             new("perVoyage", "Vendor gil / voyage", s => GilCell((long)SubRoutes.Round(s.PerVoyage)), s => s.PerVoyage),
             new("perDay", "Vendor value / day", s => TableCells.Right(Gil(s.PerDay), Green), s => s.PerDay),
-            new("expected", "Expected / day", s => GilDayCell(s.ExpectedPerDay, "No sub of this name on its character's Subs page matches Fight Club's routes."),
+            new("expected", "Expected / day", s => GilDayCell(s.ExpectedPerDay, null),
                 s => s.ExpectedPerDay ?? double.MinValue, s => s.ExpectedPerDay == null),
         }.Concat(live ? Universalis.Scopes.Select(scope => new FleetColumn<LootSub>($"market{scope}", $"{ScopeLabel(scope)} market / day",
             s => { if (LootSubMarket(s, scope) is { } m) TableCells.Right(Gil(m.PerDay), Green); else Colored(Dim, "—"); MarketCellHover(scope); },

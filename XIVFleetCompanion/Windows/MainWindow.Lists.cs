@@ -108,12 +108,12 @@ public partial class MainWindow
         new("ceruleum", "Ceruleum", c =>
         {
             RightNumber(c.Ceruleum, SupplyColor(c.Ceruleum, c.CeruleumWarning, c.SubsBuilt > 0 && c.BehindMinutes == null));
-            if (c.LowCeruleum) Hover($"Below the low-ceruleum warning of {c.CeruleumWarning:N0} ({WarningsWhere})");
+            if (c.LowCeruleum) Hover($"Below the low-ceruleum warning ({WarningsWhere})");
         }, c => c.Ceruleum ?? 0),
         new("repairKits", "Repair kits", c =>
         {
             RightNumber(c.RepairKits, SupplyColor(c.RepairKits, c.RepairKitWarning, c.SubsBuilt > 0 && c.BehindMinutes == null));
-            if (c.LowRepairKits) Hover($"Below the low-repair-kit warning of {c.RepairKitWarning:N0} ({WarningsWhere})");
+            if (c.LowRepairKits) Hover($"Below the low-repair-kit warning ({WarningsWhere})");
         }, c => c.RepairKits ?? 0),
         new("retainers", "Retainers", c => RightNumber(c.Retainers), c => c.Retainers),
         // Subs as dots out of the slots unlocked: green when every slot has one, amber with a slot free.
@@ -381,7 +381,7 @@ public partial class MainWindow
         new("characters", "Characters", p =>
         {
             Ui.Text(FleetReader.PcCharacters(p.Characters, p.LeftOut, p.Elsewhere));
-            if (p.Elsewhere > 0) Hover($"{p.Elsewhere} of the characters its AutoRetainer knows last played on another PC or account, so that one syncs them (the Character Roster's Synced by column says which).");
+            if (p.Elsewhere > 0) Hover($"{p.Elsewhere} of the characters its AutoRetainer knows last played on another PC or account, so that one syncs them (the Roster's Synced by column says which).");
         }, p => p.Characters ?? 0, p => p.Characters == null),
         new("autoretainer", "AutoRetainer", p =>
         {
@@ -482,7 +482,7 @@ public partial class MainWindow
         {
             if (moved.Waiting.Count > 0)
                 AmberWrapped($"The database moved here from {moved.From} {FleetReader.Ago(moved.At, now)}. Still to switch over: {string.Join(", ", moved.Waiting)}. " +
-                             $"Each switches by itself at its next sync, while {moved.From} is still on. A PC that's no longer used can be removed with the × beside its name.");
+                             $"Each switches by itself at its next sync, while {moved.From} is still on. A PC that's no longer used can be removed with the Remove button beside it.");
             else if (now - moved.At < TimeSpan.FromDays(14))
                 Colored(Dim, $"The database moved here from {moved.From} {FleetReader.Ago(moved.At, now)}, and every PC has switched over. The old copy on " +
                              $"{moved.From} isn't used any more; you can remove it there (the app's Settings → Database → Leftovers from moving the database).");

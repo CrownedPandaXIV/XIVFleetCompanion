@@ -3,6 +3,22 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.8 - 2026-12-09
+
+### Changed
+- **Matched to the app (parity audit):**
+  - **Voyage Planner:** the cards' notes read as the app's: "sent out again as soon as it's back (N voyages a day)",
+    "with the bonus it's sure of; up to N with luck", and "X gil a day at Y a kit; parts last N voyages" (or "Set the
+    repair kit price on the Supplies page for the gil; ..."). The market-price note no longer has a hover.
+  - **Subs:** with no subs built, "No built submarines found." The Next rank hover says the bonus is used "once the
+    plugin (0.7.0+) has recorded a few of its voyages".
+  - **Income:** an Expected "—" no longer has a hover; the unmatched-subs hover says "does not list".
+  - **Market:** the Undercut Listings and Listings Unsold notes read as the app's; the separate "Live Market Prices is
+    off" line is gone (the Listings Unsold note says so instead).
+  - **Supplies:** the repair kit price hover reads as the app's.
+  - **Character Roster:** the low ceruleum and repair kit hovers no longer give the number, as the app's.
+  - **PCs:** "the Roster's Synced by column", and the database-moved note points to the Remove button.
+
 ## 2.7.7 - 2026-12-09
 
 ### Changed

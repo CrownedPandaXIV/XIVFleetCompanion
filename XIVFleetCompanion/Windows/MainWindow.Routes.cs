@@ -93,7 +93,7 @@ public partial class MainWindow
             "measured" => $"From its experience over the last week: {Number((long)SubRoutes.Round(r.PerDay ?? 0))} a day. {ahead}"
                           + (r.OutAtSea ? " Experience comes in when a voyage is collected, so this is when it is back." : ""),
             "calculated" when r.Voyage is { } v =>
-                $"Calculated from its route: {Number((long)v.Exp)} experience per {v.Hours:0.0}h voyage, without bonus experience.{later} {route} Its own bonus is used once a few of its voyages are recorded.",
+                $"Calculated from its route: {Number((long)v.Exp)} experience per {v.Hours:0.0}h voyage, without bonus experience.{later} {route} Its own bonus is used once the plugin (0.7.0+) has recorded a few of its voyages.",
             _ => "",
         };
     }
@@ -157,10 +157,10 @@ public partial class MainWindow
         Ui.Text(route);
     }
 
-    private void GilDayCell(double? gil, string why)
+    private void GilDayCell(double? gil, string? why)
     {
         if (gil is double g) GilCell((long)SubRoutes.Round(g));
-        else { Colored(Dim, "—"); Hover(why); }
+        else { Colored(Dim, "—"); if (why != null) Hover(why); }
     }
 
     // "3 hours", "40 minutes", "2.5 days": how far a Next rank date was off, as the app.
