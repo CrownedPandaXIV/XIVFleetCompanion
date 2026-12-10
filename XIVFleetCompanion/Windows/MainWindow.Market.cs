@@ -33,11 +33,11 @@ public partial class MainWindow
     private void RivalCell(ComparedListing l, string scope)
     {
         var p = l.In(scope);
-        if (p == null) { Colored(Dim, "None"); return; }
+        if (p == null) { Ui.Text("None"); return; }
         var text = Gil(p.Price) + (p.World != null && scope != "world" ? $" ({p.World})" : "");
         // Amber when someone sells it cheaper there, or when the outlier checks changed it (a lone low listing skipped,
         // recent sales used): the hover says why.
-        TableCells.Right(text, p.Price < l.Listing.UnitPrice || p.Adjusted ? Amber : (Vector4?)null);
+        TableCells.Right(text, p.Price < l.Listing.UnitPrice || p.Adjusted ? Amber : Palette.Gil);
         var why = string.Join(". ", new[] { p.World != null ? $"On {p.World}" : null, p.Note }.Where(x => x != null));
         if (why.Length > 0) Hover(why);
     }
@@ -50,21 +50,21 @@ public partial class MainWindow
         new("vendor", "Vendor price", x =>
         {
             var v = ListingVendor(x.Listing.ItemId);
-            if (v > 0) TableCells.Right(Gil(v), Dim); else Colored(Dim, "—");
+            GilCell(v > 0 ? (long)Math.Round(v) : null);
             Hover("What a vendor pays for one (salvage at the Salvage page's prices)");
         }, x => ListingVendor(x.Listing.ItemId)),
     }
-    .Concat(cheaperBy ? new List<FleetColumn<ComparedListing>> { new("cheaperBy", "Cheaper by", x => TableCells.Right(Gil(x.UndercutBy ?? 0), Amber), x => x.UndercutBy ?? 0) } : new())
+    // As the app's: undercut listings have Cheaper by and no Total; the others have Total, then the rivals' prices.
+    .Concat(cheaperBy ? new List<FleetColumn<ComparedListing>> { new("cheaperBy", "Cheaper by", x => GilCell((long)Math.Round(x.UndercutBy ?? 0)), x => x.UndercutBy ?? 0) }
+        : new List<FleetColumn<ComparedListing>> { new("total", "Total", x => GilCell(x.Listing.Value), x => x.Listing.Value) })
     .Concat(rivals ? Universalis.Scopes.Select(scope => new FleetColumn<ComparedListing>($"cheapest{scope}", $"Market on {(scope == "world" ? "World" : scope == "dc" ? "DC" : "Region")}",
         x => RivalCell(x, scope), x => x.In(scope)?.Price ?? double.MaxValue, x => x.In(scope) == null)) : Enumerable.Empty<FleetColumn<ComparedListing>>())
     .Concat(new List<FleetColumn<ComparedListing>>
     {
-        new("total", "Total", x => GilCell(x.Listing.Value), x => x.Listing.Value),
-        // Amber once it's unsold for a while.
-        new("age", "Up for", x => { if (x.Listing.Stale) Colored(Amber, Age(x.Listing.AgeDays)); else Ui.Text(Age(x.Listing.AgeDays)); }, x => x.Listing.AgeDays),
+        new("age", "Up for", x => Ui.Text(Age(x.Listing.AgeDays)), x => x.Listing.AgeDays),
         new("retainer", "Retainer", x => Ui.Text(x.Listing.RetainerName ?? "—"), x => x.Listing.RetainerName ?? ""),
         new("character", "Character", x => CharacterCell(x.Listing.OwnerName ?? "—", x.Listing.World ?? ""), x => x.Listing.OwnerName ?? ""),
-        new("account", "Account", x => Ui.Text(x.Listing.Account is { Length: > 0 } a ? a : "—"), x => x.Listing.Account ?? "", Hidden: true),
+        new("account", "Account", x => Ui.Text(x.Listing.Account is { Length: > 0 } a ? a : "—"), x => x.Listing.Account ?? ""),
     }).ToList();
 
     private FleetTable<MarketAccountRow> MarketAccountsTable => marketAccountsTable ??= new FleetTable<MarketAccountRow>("marketAccounts", plugin.Configuration, new List<FleetColumn<MarketAccountRow>>

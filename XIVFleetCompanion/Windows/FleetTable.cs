@@ -99,7 +99,9 @@ public sealed class FleetTable<T>
             columns.Add(new FleetColumn<T>(e.Key, e.Label, row =>
             {
                 var (value, loaded) = source.Get(subjectOf, idOf(row), e.Key);
-                Ui.Text(loaded ? ColumnCatalog.Format(value) : "…");
+                // Gil in gold, as everywhere (the master list's gil columns end in "gil").
+                if (loaded && value is double gil && e.Key.EndsWith("gil", StringComparison.Ordinal) && TableCells.Gil != null) TableCells.Gil((long)Math.Round(gil));
+                else Ui.Text(loaded ? ColumnCatalog.Format(value) : "…");
             }, Sort, row => Value(row) == null, Hidden: true));
         }
         return this;
@@ -465,6 +467,9 @@ public sealed class FleetTable<T>
 /// <summary>Cells shared by the in-game tables: numbers on the right, and dots for counts.</summary>
 public static class TableCells
 {
+    /// <summary>The main window's gil cell (gold, millions shortened), for cells drawn outside it.</summary>
+    public static Action<long?>? Gil;
+
     /// <summary>Text pushed to the right of its cell, so numbers line up (color: null for the usual).</summary>
     public static void Right(string text, Vector4? color = null)
     {

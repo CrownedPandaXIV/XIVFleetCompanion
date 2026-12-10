@@ -60,6 +60,7 @@ public partial class MainWindow : Window, IDisposable
 
         this.submarineImagePath = submarineImagePath;
         this.plugin = plugin;
+        TableCells.Gil = GilCell;
         settings = new SettingsTab(plugin);
         reader = plugin.Fleet;
     }
