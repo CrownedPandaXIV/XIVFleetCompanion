@@ -165,7 +165,7 @@ public partial class MainWindow
         ImGui.SetNextItemWidth(420 * scale);
         if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
         ImGui.InputTextWithHint("##fcPickerSearch", "Search Free Company, world or account", ref fcPickerSearch, 64);
-        if (fcPickerSearch.Length > 0) { ImGui.SameLine(); if (ImGui.SmallButton("Clear##fcPickerSearchClear")) fcPickerSearch = ""; }
+        if (fcPickerSearch.Length > 0) { ImGui.SameLine(); if (Ui.LinkButton("Clear##fcPickerSearchClear")) fcPickerSearch = ""; }
         var searching = fcPickerSearch.Trim().Length > 0;
         var shown = fcs.Where(f => Matches(fcPickerSearch, new[] { f.Name, f.World }.Concat(f.Accounts.Select(a => a.Account)).ToArray())).ToList();
         string? picked = null;
@@ -261,7 +261,7 @@ public partial class MainWindow
         var plannerSearch = pickerSearches.GetValueOrDefault(id, "");
         if (!pickerFolded.TryGetValue(id, out var plannerFolded)) pickerFolded[id] = plannerFolded = new HashSet<string>();
         ImGui.InputTextWithHint("##plannerSearch", "Search character, world, account, FC or sub", ref plannerSearch, 64);
-        if (plannerSearch.Length > 0) { ImGui.SameLine(); if (ImGui.SmallButton("Clear##plannerSearchClear")) plannerSearch = ""; }
+        if (plannerSearch.Length > 0) { ImGui.SameLine(); if (Ui.LinkButton("Clear##plannerSearchClear")) plannerSearch = ""; }
         pickerSearches[id] = plannerSearch;
         var fcOf = (reader.Roster.Data ?? new List<RosterRow>()).GroupBy(r => r.Cid).ToDictionary(g => g.Key, g => g.First().FcName ?? "");
         var searching = plannerSearch.Trim().Length > 0;
@@ -332,6 +332,36 @@ public partial class MainWindow
     // A result as a coloured word: sure (green), only by one source's figure (amber), not reached (red).
     private void PlannerPill(string sure, string text) => Colored(sure == "yes" ? Green : sure == "maybe" ? Amber : Red, text);
 
+    // A route chip, as the app's: the number dimmed, the sector, and × to take it off (returns true when × is clicked).
+    private bool RouteChip(string id, string number, string text)
+    {
+        var frame = ImGui.GetStyle().Colors[(int)ImGuiCol.FrameBg];
+        var clicked = false;
+        ImGui.BeginGroup();
+        using (ImRaii.PushColor(ImGuiCol.Button, frame).Push(ImGuiCol.ButtonHovered, frame).Push(ImGuiCol.ButtonActive, frame))
+        using (ImRaii.PushStyle(ImGuiStyleVar.FrameRounding, ImGui.GetFrameHeight() / 2))
+        {
+            var start = ImGui.GetCursorScreenPos();
+            // The label drawn by hand so the number can be softer than the sector (the button's own text is hidden).
+            using (ImRaii.PushColor(ImGuiCol.Text, Vector4.Zero))
+                Ui.SmallButton($"{number} {text}##{id}");
+            if (TableCapture.Current == null)
+            {
+                var at = start + new Vector2(ImGui.GetStyle().FramePadding.X, 0);
+                var draw = ImGui.GetWindowDrawList();
+                draw.AddText(at, ImGui.GetColorU32(Dim), number);
+                draw.AddText(at + new Vector2(ImGui.CalcTextSize($"{number} ").X, 0), ImGui.GetColorU32(ImGuiCol.Text), text);
+            }
+        }
+        ImGui.SameLine(0, 0);
+        using (ImRaii.PushColor(ImGuiCol.Button, frame))
+        using (ImRaii.PushColor(ImGuiCol.Text, Dim))
+            clicked = Ui.SmallButton($"×##{id}x");
+        Hover("Remove");
+        ImGui.EndGroup();
+        return clicked;
+    }
+
     private void DrawPlanner()
     {
         reader.ReadIfDue(withLists: true); // the subs to choose from, and their Free Companies
@@ -347,7 +377,7 @@ public partial class MainWindow
         if (plannerChosen != null)
         {
             ImGui.SameLine();
-            if (ImGui.SmallButton("Clear sub##plannerClearSub")) plannerChosen = null;
+            if (Ui.LinkButton("Clear sub##plannerClearSub")) plannerChosen = null;
             Hover("Stop starting from this sub; the build and route stay as they are.");
             ImGui.SameLine();
             Colored(Dim, "Change anything below to try other builds; your sub isn't changed.");
@@ -362,16 +392,32 @@ public partial class MainWindow
             {
                 ImGui.TableNextColumn();
                 Heading("Build");
-                ImGui.SetNextItemWidth(120 * scale);
-                var rank = plannerRank;
-                if (ImGui.InputInt("Rank##plannerRank", ref rank)) plannerRank = Math.Clamp(rank, 1, g.MaxRank);
-                for (var i = 0; i < 4; i++)
+                // Rank, Hull, Stern / Bow, Bridge in a grid, each label above its field, as the app's.
+                using (var fields = ImRaii.Table("##plannerBuildFields", 3, ImGuiTableFlags.SizingStretchSame))
                 {
-                    ImGui.SetNextItemWidth(170 * scale);
-                    using var combo = ImRaii.Combo($"{PlannerSlots[i]}##plannerPart{i}", PlannerPartName(plannerParts[i]));
-                    if (!combo) continue;
-                    foreach (var l in PlannerLetters)
-                        if (ImGui.Selectable(PlannerPartName(l), plannerParts[i] == l)) plannerParts[i] = l;
+                    if (fields)
+                    {
+                        ImGui.TableNextColumn();
+                        LabelAbove("Rank", () =>
+                        {
+                            ImGui.SetNextItemWidth(-1);
+                            var rank = plannerRank;
+                            if (Ui.InputInt("##plannerRank", ref rank)) plannerRank = Math.Clamp(rank, 1, g.MaxRank);
+                        });
+                        for (var i = 0; i < 4; i++)
+                        {
+                            ImGui.TableNextColumn();
+                            var slot = i;
+                            LabelAbove(PlannerSlots[i], () =>
+                            {
+                                ImGui.SetNextItemWidth(-1);
+                                using var combo = ImRaii.Combo($"##plannerPart{slot}", PlannerPartName(plannerParts[slot]));
+                                if (!combo) return;
+                                foreach (var l in PlannerLetters)
+                                    if (ImGui.Selectable(PlannerPartName(l), plannerParts[slot] == l)) plannerParts[slot] = l;
+                            });
+                        }
+                    }
                 }
                 plannerStats = SubRoutes.BuildStats(plannerRank, plannerParts, g.Ranks, g.Parts);
                 ImGui.Spacing();
@@ -390,7 +436,7 @@ public partial class MainWindow
                         }
                     }
                 }
-                if (plannerStats == null) Colored(Amber, "This rank or one of these parts isn't in the game data.");
+                if (plannerStats == null) Colored(Dim, "This rank or one of these parts isn't in the game data.");
                 PartRankNote(g, plannerRank, plannerParts);
                 if (plannerStats != null)
                 {
@@ -403,45 +449,66 @@ public partial class MainWindow
 
                 ImGui.TableNextColumn();
                 HeadingRuns(("Route", null), ($"   {plannerRoute.Count} of 5 sectors", Dim));
-                ImGui.SetNextItemWidth(220 * scale);
-                var mapName = g.Maps.FirstOrDefault(m => m.Id == plannerMap).Name ?? "";
-                using (var combo = ImRaii.Combo("Map##plannerMap", mapName))
-                {
-                    if (combo)
-                        foreach (var m in g.Maps)
-                            if (ImGui.Selectable(m.Name, m.Id == plannerMap)) { plannerMap = m.Id; plannerRoute.Clear(); }
-                }
                 var onMap = g.Sectors.Values.Where(s => s.Map == plannerMap && !plannerRoute.Contains(s.Id)).OrderBy(s => s.Id).ToList();
                 if (!onMap.Any(s => s.Id == plannerAdding)) plannerAdding = onMap.FirstOrDefault()?.Id ?? 0;
                 string SectorLabel(SubSector s) => $"{s.Location}: {s.Name} (rank {s.RankReq}){(data.Find(s.Id) == null ? ", no loot data yet" : "")}";
-                FieldLabel("Add a sector");
-                using (ImRaii.Disabled(plannerRoute.Count >= 5 || onMap.Count == 0))
+                // Map and Add a sector side by side, each label above, as the app's.
+                using (var fields = ImRaii.Table("##plannerRouteFields", 2, ImGuiTableFlags.SizingStretchProp))
                 {
-                    ImGui.SetNextItemWidth(300 * scale);
-                    using (var combo = ImRaii.Combo("##plannerAdd", onMap.FirstOrDefault(s => s.Id == plannerAdding) is { } a ? SectorLabel(a) : ""))
+                    if (fields)
                     {
-                        if (combo)
-                            foreach (var s in onMap)
-                                if (ImGui.Selectable($"{SectorLabel(s)}##add{s.Id}", s.Id == plannerAdding)) plannerAdding = s.Id;
+                        ImGui.TableSetupColumn("map", ImGuiTableColumnFlags.WidthStretch, 1);
+                        ImGui.TableSetupColumn("add", ImGuiTableColumnFlags.WidthStretch, 2);
+                        ImGui.TableNextColumn();
+                        LabelAbove("Map", () =>
+                        {
+                            ImGui.SetNextItemWidth(-1);
+                            var mapName = g.Maps.FirstOrDefault(m => m.Id == plannerMap).Name ?? "";
+                            using var combo = ImRaii.Combo("##plannerMap", mapName);
+                            if (combo)
+                                foreach (var m in g.Maps)
+                                    if (ImGui.Selectable(m.Name, m.Id == plannerMap)) { plannerMap = m.Id; plannerRoute.Clear(); }
+                        });
+                        ImGui.TableNextColumn();
+                        LabelAbove("Add a sector", () =>
+                        {
+                            using (ImRaii.Disabled(plannerRoute.Count >= 5 || onMap.Count == 0))
+                            {
+                                ImGui.SetNextItemWidth(Math.Max(80 * scale, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize("Add").X - ImGui.GetStyle().FramePadding.X * 2 - 6 * scale));
+                                using (var combo = ImRaii.Combo("##plannerAdd", onMap.FirstOrDefault(s => s.Id == plannerAdding) is { } a ? SectorLabel(a) : ""))
+                                {
+                                    if (combo)
+                                        foreach (var s in onMap)
+                                            if (ImGui.Selectable($"{SectorLabel(s)}##add{s.Id}", s.Id == plannerAdding)) plannerAdding = s.Id;
+                                }
+                                ImGui.SameLine(0, 6 * scale);
+                                if (ImGui.Button("Add##plannerAddButton") && plannerAdding > 0 && plannerRoute.Count < 5) plannerRoute.Add(plannerAdding);
+                            }
+                        });
                     }
-                    ImGui.SameLine();
-                    if (ImGui.Button("Add##plannerAddButton") && plannerAdding > 0 && plannerRoute.Count < 5) plannerRoute.Add(plannerAdding);
                 }
+                // The route as chips in a row ("1 A: Name ×"), then Best order and Clear route on the same row, as the app's.
+                ImGui.Spacing();
                 if (plannerRoute.Count == 0) Colored(Dim, "Add up to 5 sectors.");
+                var routeRight = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
+                int? removeAt = null;
                 for (var i = 0; i < plannerRoute.Count; i++)
                 {
                     var id = plannerRoute[i];
                     var s = g.Sectors.GetValueOrDefault(id);
-                    Colored(Dim, $"{i + 1}");
-                    ImGui.SameLine();
-                    Ui.Text(s != null ? $"{s.Location}: {s.Name}" : $"Sector {id}");
-                    ImGui.SameLine();
-                    if (ImGui.SmallButton($"×##plannerRemove{id}")) { plannerRoute.RemoveAt(i); break; }
-                    Hover("Remove");
+                    var text = s != null ? $"{s.Location}: {s.Name}" : $"Sector {id}";
+                    var chipWidth = ImGui.CalcTextSize($"{i + 1} {text} ×").X + ImGui.GetStyle().FramePadding.X * 4;
+                    if (i > 0)
+                    {
+                        ImGui.SameLine(0, 6 * scale);
+                        if (ImGui.GetCursorPosX() + chipWidth > routeRight) ImGui.NewLine();
+                    }
+                    if (RouteChip($"plannerChip{id}", $"{i + 1}", text)) removeAt = i;
                 }
-                // Best order, then Clear route, as the app's.
+                if (removeAt is int r) plannerRoute.RemoveAt(r);
                 if (plannerRoute.Count > 1 && plannerStats is { } speedFrom)
                 {
+                    ImGui.SameLine(0, 8 * scale);
                     if (ImGui.Button("Best order##plannerBest"))
                     {
                         var sectors = plannerRoute.Select(id => g.Sectors.GetValueOrDefault(id)).OfType<SubSector>().ToList();
@@ -450,9 +517,39 @@ public partial class MainWindow
                         plannerRoute.AddRange(best.Select(s => s.Id));
                     }
                     Hover("Put the sectors in the fastest order this sub's range allows.");
-                    ImGui.SameLine();
                 }
-                if (plannerRoute.Count > 0 && ImGui.SmallButton("Clear route##plannerClearRoute")) plannerRoute.Clear();
+                if (plannerRoute.Count > 0)
+                {
+                    ImGui.SameLine(0, 8 * scale);
+                    if (Ui.LinkButton("Clear route##plannerClearRoute")) plannerRoute.Clear();
+                }
+                // The voyage, inside the Route box: each label over its value, as the app's.
+                if (plannerPlan is { } shownPlan && plannerRoute.Count > 0 && plannerStats is { } shownStats)
+                {
+                    ImGui.Spacing();
+                    var over = shownPlan.Range is int used && used > shownStats.Range;
+                    using var facts = ImRaii.Table("##plannerFacts", 4, ImGuiTableFlags.SizingStretchSame);
+                    if (facts)
+                    {
+                        ImGui.TableNextColumn();
+                        Colored(Dim, "Range used");
+                        Colored(over ? Red : ImGui.GetStyle().Colors[(int)ImGuiCol.Text], $"{PlannerN(shownPlan.Range)} / {PlannerN(shownStats.Range)}");
+                        if (over) { using (ImRaii.PushColor(ImGuiCol.Text, Red)) Ui.Wrapped($"Out of range: needs {PlannerN(shownPlan.Range - shownStats.Range)} more range"); }
+                        ImGui.TableNextColumn();
+                        Colored(Dim, "Voyage");
+                        Ui.Text(PlannerHours(shownPlan.Hours));
+                        ImGui.TableNextColumn();
+                        Colored(Dim, "Experience");
+                        Ui.Text(PlannerN(shownPlan.ExpSure));
+                        using (ImRaii.PushColor(ImGuiCol.Text, Dim))
+                            Ui.Wrapped($"{(shownPlan.ExpSure > shownPlan.Exp ? $"{PlannerN(shownPlan.Exp)} experience + sure bonus; " : "")}up to {PlannerN(shownPlan.ExpBest)} with luck");
+                        Hover("Bonus experience, from Pepper's FFXIV Ship Guide: optimal retrieval +25% (sure once its breakpoint is met); T2 loot +25%, T3 loot +50%, " +
+                              "HQ materials +25% and a double dip +25% (luck); at most +100% a sector");
+                        ImGui.TableNextColumn();
+                        Colored(Dim, "Ceruleum");
+                        Ui.Text($"{PlannerN(shownPlan.Tanks)} tank{(shownPlan.Tanks == 1 ? "" : "s")}");
+                    }
+                }
                 var tooHigh = plannerRoute.Select(id => g.Sectors.GetValueOrDefault(id)).OfType<SubSector>().Where(s => s.RankReq > plannerRank).ToList();
                 if (tooHigh.Count > 0) Colored(Amber, $"Rank {plannerRank} can't go to {string.Join(", ", tooHigh.Select(s => s.Location))} yet.");
             }
@@ -525,18 +622,6 @@ public partial class MainWindow
         }
         var plan = plannerPlan;
         if (plan == null || plannerStats == null) { PlannerSource(data); return; }
-
-        // The voyage.
-        ImGui.Spacing();
-        var over = plan.Range is int used && used > plannerStats.Range;
-        Runs(("Range used ", Dim), ($"{PlannerN(plan.Range)} / {PlannerN(plannerStats.Range)}", over ? Red : null),
-            ("   Voyage ", Dim), (PlannerHours(plan.Hours), null),
-            ("   Experience ", Dim), (PlannerN(plan.ExpSure), null),
-            ("   Ceruleum ", Dim), ($"{PlannerN(plan.Tanks)} tank{(plan.Tanks == 1 ? "" : "s")}", null));
-        if (over) Colored(Red, $"Out of range: needs {PlannerN(plan.Range - plannerStats.Range)} more range");
-        Colored(Dim, $"{(plan.ExpSure > plan.Exp ? $"{PlannerN(plan.Exp)} experience + sure bonus; " : "")}up to {PlannerN(plan.ExpBest)} with luck");
-        Hover("Bonus experience, from Pepper's FFXIV Ship Guide: optimal retrieval +25% (sure once its breakpoint is met); T2 loot +25%, T3 loot +50%, " +
-              "HQ materials +25% and a double dip +25% (luck); at most +100% a sector");
 
         // Where the prices are from: the market (World / Data center / Region of a world) or vendors.
         if (live)

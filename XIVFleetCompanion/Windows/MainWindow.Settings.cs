@@ -31,8 +31,6 @@ public partial class MainWindow
 
     private void DrawSharedSettings()
     {
-        if (!ImGui.CollapsingHeader(WithApp ? "Shared with the app###sharedSettings" : "Fleet settings###sharedSettings", ImGuiTreeNodeFlags.DefaultOpen)) return;
-        Colored(Dim, WithApp ? "Saved in the database: the app and every PC's plugin use the same." : "Saved in the fleet file: every game on this PC uses the same.");
         var read = reader.Settings;
         if (read.Data is not { } st)
         {
@@ -50,9 +48,7 @@ public partial class MainWindow
         var width = 110 * ImGuiHelpers.GlobalScale;
 
         // What do you run?
-        ImGui.Spacing();
-        Ui.Text("What do you run?");
-        ImGui.SameLine();
+        Heading("What do you run?");
         var choice = pending && settingsPending.Play != null ? settingsPending.Play : st.PlayChoice;
         ImGui.SetNextItemWidth(230 * ImGuiHelpers.GlobalScale);
         using (var combo = Ui.Combo("##playStyle", Array.Find(PlayChoices, c => c.Value == choice).Label ?? choice))
@@ -70,8 +66,7 @@ public partial class MainWindow
         Note("Tabs and Summary sections for what you do not run are left out. With subs only, the Retainers page is left out; with retainers only, Salvage, Subs, Supplies, Parts, Route Optimization and the Sub Calculator pages are.");
 
         // Live Market Prices.
-        ImGui.Spacing();
-        Ui.Text("Live Market Prices");
+        Heading("Live Market Prices");
         var live = pending && settingsPending.Live is { } l ? l : st.LivePrices;
         if (Ui.Checkbox("Use live prices from Universalis", ref live))
         {
@@ -89,8 +84,7 @@ public partial class MainWindow
               + "or region names are sent. Prices are kept for 30 minutes. Items not sold on the market board (such as salvage) keep their vendor price.");
 
         // Warnings.
-        ImGui.Spacing();
-        Ui.Text("Warnings");
+        Heading("Warnings");
         void Box(string label, string id, ref int value, string after)
         {
             Ui.Text(label);
@@ -103,7 +97,6 @@ public partial class MainWindow
                 Ui.Text(after);
             }
         }
-        ImGui.Indent();
         {
             // Repair kits and ceruleum on one row, as the app's.
             Box("Low repair kits below", "lowKits", ref kitsBox, "");
@@ -130,7 +123,6 @@ public partial class MainWindow
                 Colored(Amber, "Not saved yet");
             }
         }
-        ImGui.Unindent();
         EditLine();
     }
 
@@ -147,7 +139,7 @@ public partial class MainWindow
     private void DrawFightClubImport()
     {
         fightClubDialog.Draw();
-        if (!ImGui.CollapsingHeader("Fight Club Data")) return;
+        Heading("Fight Club Data");
         Colored(Dim, "Route Optimization, Parts and Income use Fight Club's route spreadsheet: the routes, what they make and the builds they need. " +
                      "Open it, save it as an Excel file (File → Download → Microsoft Excel (.xlsx)), then import that file here." + (WithApp ? " Saved in the database, for the app too." : ""));
         if (ImGui.Button("Open Fight Club's spreadsheet"))

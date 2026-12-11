@@ -152,19 +152,19 @@ public partial class MainWindow
         if (rfChosen != null)
         {
             ImGui.SameLine();
-            if (ImGui.SmallButton("Clear sub##rfClearSub")) rfChosen = null;
+            if (Ui.LinkButton("Clear sub##rfClearSub")) rfChosen = null;
             Hover("Stop starting from this sub; the build stays as it is.");
         }
         ImGui.SameLine(0, 14 * scale);
         Tag($"Rank {rfRank}", softColor);
         foreach (var p in rfParts) { ImGui.SameLine(0, 4 * scale); Tag(p, softColor); }
         ImGui.SameLine(0, 12 * scale);
-        if (ImGui.SmallButton(rfEditBuild ? "Done##rfEdit" : "Change parts or rank##rfEdit")) rfEditBuild = !rfEditBuild;
+        if (Ui.LinkButton(rfEditBuild ? "Done##rfEdit" : "Change parts or rank##rfEdit")) rfEditBuild = !rfEditBuild;
         if (rfEditBuild)
         {
             ImGui.SetNextItemWidth(110 * scale);
             var rank = rfRank;
-            if (ImGui.InputInt("Rank##rfRank", ref rank)) rfRank = Math.Clamp(rank, 1, g.MaxRank);
+            if (Ui.InputInt("Rank##rfRank", ref rank)) rfRank = Math.Clamp(rank, 1, g.MaxRank);
             for (var i = 0; i < 4; i++)
             {
                 ImGui.SameLine(0, 12 * scale);
@@ -267,7 +267,7 @@ public partial class MainWindow
             string L(int id) => g.Sectors.TryGetValue(id, out var s) ? s.Location : "?";
             if (rfMust.Count > 0) { Colored(Dim, $"Must go to {string.Join(", ", rfMust.Select(L))}."); ImGui.SameLine(); }
             if (rfLeaveOut.Count > 0) { Colored(Dim, $"Left out: {string.Join(", ", rfLeaveOut.Select(L))}."); ImGui.SameLine(); }
-            if (ImGui.SmallButton("Clear marks##rfClearMarks")) { rfMust.Clear(); rfLeaveOut.Clear(); }
+            if (Ui.LinkButton("Clear marks##rfClearMarks")) { rfMust.Clear(); rfLeaveOut.Clear(); }
         }
 
         // What's next on this map, and new sectors first.
@@ -489,7 +489,7 @@ public partial class MainWindow
         }, r => -r.Range),
         new("planner", "Voyage Planner", r =>
         {
-            if (Ui.SmallButton($"Open in Voyage Planner##rf{string.Join("-", r.Sectors)}"))
+            if (Ui.LinkButton($"Open in Voyage Planner##rf{string.Join("-", r.Sectors)}"))
             {
                 plannerChosen = null;
                 plannerRank = rfRank;
@@ -504,6 +504,23 @@ public partial class MainWindow
     });
 
     // ---- Unlocks ----
+
+    // One sector in an Unlocks card, as the app's: its letter, the name with a softer line under it, and the button at the
+    // right edge (none: null). Returns whether the button was clicked.
+    private bool RfStepRow(string letter, Vector4 color, string name, string under, string? button)
+    {
+        var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
+        Tag(letter, color);
+        ImGui.SameLine();
+        ImGui.BeginGroup();
+        Ui.Text(name);
+        Colored(Dim, under);
+        ImGui.EndGroup();
+        if (button == null) return false;
+        var width = ImGui.CalcTextSize(button.Split("##")[0]).X + ImGui.GetStyle().FramePadding.X * 2;
+        ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), right - width));
+        return Ui.SmallButton(button);
+    }
 
     private void RfUnlocks(PlannerGame g, SubCalculatorData.Data data, List<FcSectors> fcs)
     {
@@ -527,9 +544,7 @@ public partial class MainWindow
             foreach (var id in u.Sure)
             {
                 if (S(id) is not { } s) continue;
-                Tag(s.Location, Amber); ImGui.SameLine(); Ui.Text(s.Name); ImGui.SameLine(); Colored(Dim, $"{MapName(s.Map)} · rank {s.RankReq}");
-                ImGui.SameLine();
-                if (Ui.SmallButton($"Find a route##rfSure{id}")) RfFindThrough(s, false);
+                if (RfStepRow(s.Location, Amber, s.Name, $"{MapName(s.Map)} · rank {s.RankReq}", $"Find a route##rfSure{id}")) RfFindThrough(s, false);
             }
         }, null, true);
 
@@ -544,9 +559,8 @@ public partial class MainWindow
             {
                 if (S(id) is not { } s) continue;
                 var f = S(from);
-                Tag(s.Location, Blue); ImGui.SameLine(); Ui.Text(s.Name); ImGui.SameLine();
-                Colored(Dim, $"{MapName(s.Map)} · opens from {(f == null ? "?" : $"{f.Location}, {f.Name}")} · rank {s.RankReq}");
-                if (f != null) { ImGui.SameLine(); if (Ui.SmallButton($"Routes via {f.Location}##rfChance{id}")) RfFindThrough(f, true); }
+                if (RfStepRow(s.Location, Blue, s.Name, $"{MapName(s.Map)} · opens from {(f == null ? "?" : $"{f.Location}, {f.Name}")} · rank {s.RankReq}",
+                        f != null ? $"Routes via {f.Location}##rfChance{id}" : null) && f != null) RfFindThrough(f, true);
             }
         }, null, true);
 
@@ -566,9 +580,13 @@ public partial class MainWindow
                 var last = i == next.Steps.Count - 1;
                 var text = step.How == "explore" ? $"Explore {s.Name}" : step.How == "go" ? $"Go to {s.Name}"
                     : last ? $"{next.Name} opens from {S(next.Steps[i - 1].Id)?.Location}" : $"{s.Name} opens from {S(next.Steps[i - 1].Id)?.Location}";
+                var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
                 Tag(s.Location, step.How == "explore" ? Amber : step.How == "go" ? Green : Dim);
-                ImGui.SameLine(); Ui.Text(text); ImGui.SameLine();
-                Tag(step.How == "chance" ? "by chance" : "sure", step.How == "chance" ? Blue : Amber);
+                ImGui.SameLine(); Ui.Text(text);
+                // The badge at the right edge, as the app's.
+                var badge = step.How == "chance" ? "by chance" : "sure";
+                ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), right - ImGui.CalcTextSize(badge).X - 10 * scale));
+                Tag(badge, step.How == "chance" ? Blue : Amber);
             }
             var rolls = next.Steps.Count(x => x.How == "chance");
             Colored(Dim, $"{rolls} sector{(rolls == 1 ? "" : "s")} to open by chance on the way.");

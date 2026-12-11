@@ -61,7 +61,7 @@ public partial class MainWindow
         trendSelection.Clear();
         if (subjectId != null && trendScope != "fleet") trendSelection.Add((subjectId, 0));
         trendZoom = null;
-        trendDetail = null;
+        if (trendDetail != null) trendDetailClose = true; // the box closes (Open in Trends from inside it)
         Show(Tab.Trends);
     }
 
@@ -69,8 +69,9 @@ public partial class MainWindow
     private void OpenTrendDetail(string kind, string id, string name)
     {
         trendDetail = (kind, id, name);
-        Show(Tab.Trends);
+        trendDetailOpen = true;
     }
+    private bool trendDetailOpen, trendDetailClose;
 
     // The small chart button beside a character's or Free Company's name.
     private void TrendButton(string kind, string id, string name)
@@ -267,6 +268,14 @@ public partial class MainWindow
         Colored(change > 0 ? Green : change < 0 ? Amber : Dim, $"({(pct > 0 ? "+" : "")}{pct:0.0}%)");
     }
 
+    // "▲ 12.5%" / "▼ 12.5%" (or the amount, from a start of nothing), green up, amber down: the tiles and cards, as the app's.
+    private void ArrowChangeText(TrendStats s)
+    {
+        if (s.Change is not double change) return;
+        var arrow = change > 0 ? "\u25B2" : change < 0 ? "\u25BC" : "\u25AC";
+        Colored(change > 0 ? Green : change < 0 ? Amber : Dim, $"{arrow} {(s.Percent is double pct ? $"{Math.Abs(pct):0.0}%" : TrendsMath.Full(Math.Abs(change)))}");
+    }
+
     private static string Signed(double? n) => n is double v ? (v > 0 ? "+" : "") + TrendsMath.Full(v) : "—";
 
     // The rate under a chart: a day on average, or for salvage (which drops back when it's sold) what was gained a day.
@@ -313,28 +322,19 @@ public partial class MainWindow
     private void DrawTrends()
     {
         reader.ReadTrendsIfDue();
-        using (ImRaii.Disabled(reader.Busy))
-        {
-            if (ImGui.Button("Refresh##trends")) reader.ForgetTrends();
-        }
         ReadLine(reader.Trends, FleetReader.TrendsEvery);
         if (reader.Trends.Data is not { } meta)
         {
             if (reader.Trends.Error == null) Ui.Text("Loading...");
             return;
         }
-        if (trendDetail is { } detail)
-        {
-            DrawTrendDetail(detail, meta);
-            return;
-        }
-
         var metric = TrendsMath.Metric(TrendMetricKey);
         var scale = ImGuiHelpers.GlobalScale;
-        // Value, whose, the span and chart or table, as the app's.
-        ImGui.SetNextItemWidth(190 * scale);
-        using (var combo = Ui.Combo("Value##trendMetric", metric.Label))
+        // Value, whose, the span and chart or table, each with its label above, as the app's.
+        LabelAbove("Value", () =>
         {
+            ImGui.SetNextItemWidth(190 * scale);
+            using var combo = Ui.Combo("##trendMetric", metric.Label);
             if (combo)
                 foreach (var m in TrendsMath.Metrics)
                     if (Ui.Selectable(m.Label, m.Key == metric.Key))
@@ -344,52 +344,51 @@ public partial class MainWindow
                         if (type != null && m.PartsFor(type) == null) PickTrendScope("fleet", meta);
                         trendZoom = null;
                     }
-        }
+        });
         metric = TrendsMath.Metric(TrendMetricKey);
         ImGui.SameLine(0, 16 * scale);
-        ImGui.SetNextItemWidth(210 * scale);
         var scopeLabel = trendScope == "characters" ? "Characters (compare)" : trendScope == "fcs" ? "Free Companies (compare)" : "Whole fleet (total)";
-        using (var combo = Ui.Combo("Show##trendScope", scopeLabel))
+        var shownMetric = metric;
+        LabelAbove("Show", () =>
         {
+            ImGui.SetNextItemWidth(210 * scale);
+            using var combo = Ui.Combo("##trendScope", scopeLabel);
             if (combo)
             {
                 if (Ui.Selectable("Whole fleet (total)", trendScope == "fleet")) PickTrendScope("fleet", meta);
-                if (metric.Character != null && Ui.Selectable("Characters (compare)", trendScope == "characters")) PickTrendScope("characters", meta);
-                if (metric.Fc != null && Ui.Selectable("Free Companies (compare)", trendScope == "fcs")) PickTrendScope("fcs", meta);
+                if (shownMetric.Character != null && Ui.Selectable("Characters (compare)", trendScope == "characters")) PickTrendScope("characters", meta);
+                if (shownMetric.Fc != null && Ui.Selectable("Free Companies (compare)", trendScope == "fcs")) PickTrendScope("fcs", meta);
             }
-        }
-        // "Time span" and "View" before their buttons, as the app's.
+        });
         ImGui.SameLine(0, 16 * scale);
-        ImGui.AlignTextToFramePadding();
-        Ui.Text("Time span");
-        foreach (var r in TrendsMath.Ranges)
+        LabelAbove("Time span", () =>
         {
-            ImGui.SameLine(0, r == TrendsMath.Ranges[0] ? 6 * scale : 2 * scale);
-            var on = trendZoom == null && TrendRangeKey == r.Key;
-            using (ImRaii.PushColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive], on))
+            foreach (var r in TrendsMath.Ranges)
             {
-                if (ImGui.Button($"{r.Label}##trendRange"))
+                if (r != TrendsMath.Ranges[0]) ImGui.SameLine(0, 2 * scale);
+                var on = trendZoom == null && TrendRangeKey == r.Key;
+                using (ImRaii.PushColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive], on))
                 {
-                    TrendRangeKey = r.Key;
-                    trendZoom = null;
+                    if (ImGui.Button($"{r.Label}##trendRange"))
+                    {
+                        TrendRangeKey = r.Key;
+                        trendZoom = null;
+                    }
                 }
             }
-        }
-        // Chart or table, as the app's View buttons.
-        foreach (var (label, table) in new[] { ("Chart", false), ("Table", true) })
+        });
+        ImGui.SameLine(0, 16 * scale);
+        LabelAbove("View", () =>
         {
-            if (!table)
+            foreach (var (label, table) in new[] { ("Chart", false), ("Table", true) })
             {
-                ImGui.SameLine(0, 16 * scale);
-                ImGui.AlignTextToFramePadding();
-                Ui.Text("View");
+                if (table) ImGui.SameLine(0, 2 * scale);
+                using (ImRaii.PushColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive], trendTable == table))
+                {
+                    if (ImGui.Button($"{label}##trendView")) trendTable = table;
+                }
             }
-            ImGui.SameLine(0, table ? 2 * scale : 6 * scale);
-            using (ImRaii.PushColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive], trendTable == table))
-            {
-                if (ImGui.Button($"{label}##trendView")) trendTable = table;
-            }
-        }
+        });
 
         // Whose, in compare: each with its colour, and a list to add more from.
         var items = trendScope == "characters" ? meta.Characters.Select(c => (c.Id, c.Label)).ToList()
@@ -446,15 +445,31 @@ public partial class MainWindow
         if (lines.Count == 1)
         {
             var s = TrendsMath.Stats(lines[0].Item3, result.Timestamps);
+            // Three blocks, a small label over a large number, as the app's.
             ImGui.Spacing();
-            Runs(T("Now "), T(TrendsMath.Full(s.Current), TrendValueColor(metric.Key)));
-            ImGui.SameLine(0, 24 * scale);
-            Ui.Text($"Change over this span {Signed(s.Change)}");
-            ImGui.SameLine();
-            ChangeText(s);
-            ImGui.SameLine(0, 24 * scale);
-            Ui.Text($"{RateLabel(metric.Key)} {Signed(Rate(metric.Key, s))}");
-            Hover(RateHint(metric.Key));
+            using (var cards = ImRaii.Table("##trendFigures", 3, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.PadOuterX))
+            {
+                if (cards)
+                {
+                    ImGui.TableNextColumn();
+                    Colored(softColor, "Now");
+                    ImGui.SetWindowFontScale(1.35f);
+                    Tinted(TrendValueColor(metric.Key), TrendsMath.Full(s.Current));
+                    ImGui.SetWindowFontScale(1f);
+                    ImGui.TableNextColumn();
+                    Colored(softColor, "Change over this span");
+                    ImGui.SetWindowFontScale(1.35f);
+                    Ui.Text(Signed(s.Change));
+                    ImGui.SetWindowFontScale(1f);
+                    if (s.Percent != null) { ImGui.SameLine(); ChangeText(s); }
+                    ImGui.TableNextColumn();
+                    Colored(softColor, RateLabel(metric.Key));
+                    Hover(RateHint(metric.Key));
+                    ImGui.SetWindowFontScale(1.35f);
+                    Ui.Text(Signed(Rate(metric.Key, s)));
+                    ImGui.SetWindowFontScale(1f);
+                }
+            }
         }
         if (trendTable)
         {
@@ -575,7 +590,7 @@ public partial class MainWindow
             ImGui.SameLine(0, 14 * ImGuiHelpers.GlobalScale);
             Tinted(TrendValueColor(metricKey), TrendsMath.Full(stats.Current));
             ImGui.SameLine();
-            ChangeText(stats);
+            ArrowChangeText(stats);
         }
         if (ownDays)
             foreach (var d in new[] { 7, 30, 90 })
@@ -614,20 +629,64 @@ public partial class MainWindow
         ImGui.Spacing();
     }
 
-    // A character's or Free Company's own trends: each of its values over 30 days, 90 days or a year.
-    private void DrawTrendDetail((string Kind, string Id, string Name) detail, TrendsMeta meta)
+    // A character's or Free Company's own trends, in a box over the page (as the app's): its name, "Character trends", each
+    // of its values over 30 days, 90 days or a year, and Close.
+    private void DrawTrendDetailBox()
     {
-        if (ImGui.Button("Back to Trends##trendDetail")) trendDetail = null;
-        ImGui.SameLine(0, 16 * ImGuiHelpers.GlobalScale);
-        Ui.Text($"{detail.Name}: {(detail.Kind == "character" ? "character" : "Free Company")} trends");
-        foreach (var (d, label) in new[] { (30, "30 days"), (90, "90 days"), (365, "1 year") })
+        const string popupId = "###trendDetail";
+        if (trendDetail is not { } detail) return;
+        if (trendDetailOpen) { ImGui.OpenPopup(popupId); trendDetailOpen = false; }
+        var viewport = ImGui.GetMainViewport();
+        ImGui.SetNextWindowSize(new Vector2(Math.Min(900 * ImGuiHelpers.GlobalScale, viewport.WorkSize.X * 0.9f), Math.Min(640 * ImGuiHelpers.GlobalScale, viewport.WorkSize.Y * 0.85f)), ImGuiCond.Appearing);
+        var open = true;
+        using var modal = ImRaii.PopupModal($"Trends for {detail.Name}{popupId}", ref open, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoTitleBar);
+        if (!modal) { trendDetail = null; return; }
+        if (trendDetailClose)
         {
-            ImGui.SameLine(0, d == 30 ? 16 * ImGuiHelpers.GlobalScale : 2);
+            trendDetailClose = false;
+            trendDetail = null;
+            ImGui.CloseCurrentPopup();
+            return;
+        }
+        reader.ReadTrendsIfDue();
+        var scale = ImGuiHelpers.GlobalScale;
+        ImGui.BeginGroup();
+        using (ImRaii.PushColor(ImGuiCol.Text, headingColor))
+        {
+            ImGui.SetWindowFontScale(1.35f);
+            Ui.Text(detail.Name);
+            ImGui.SetWindowFontScale(1f);
+        }
+        Colored(Dim, detail.Kind == "character" ? "Character trends" : "Free Company trends");
+        ImGui.EndGroup();
+        // The span and Close at the right, as the app's.
+        var labels = new[] { (30, "30 days"), (90, "90 days"), (365, "1 year") };
+        var style = ImGui.GetStyle();
+        var width = labels.Sum(l => ImGui.CalcTextSize(l.Item2).X + style.FramePadding.X * 2 + 2) + 12 * scale + ImGui.CalcTextSize("Close").X + style.FramePadding.X * 2;
+        ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetWindowContentRegionMax().X - width));
+        foreach (var (d, label) in labels)
+        {
+            if (d != 30) ImGui.SameLine(0, 2);
             using (ImRaii.PushColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive], trendDetailDays == d))
             {
                 if (ImGui.Button($"{label}##trendDetailDays")) trendDetailDays = d;
             }
         }
+        ImGui.SameLine(0, 12 * scale);
+        if (ImGui.Button("Close##trendDetail") || ImGui.IsKeyPressed(ImGuiKey.Escape))
+        {
+            trendDetail = null;
+            ImGui.CloseCurrentPopup();
+            return;
+        }
+        ImGui.Spacing();
+        if (reader.Trends.Data is not { } meta)
+        {
+            Colored(Dim, reader.Trends.Error != null ? $"Trends are unavailable right now: {reader.Trends.Error}" : "Loading...");
+            return;
+        }
+        using var body = ImRaii.Child("##trendDetailBody", Vector2.Zero, false);
+        if (!body) return;
         var cards = detail.Kind == "character"
             ? new[] { ("Gil", "gil"), ("Ceruleum", "ceruleum"), ("Repair kits", "repair_kits"), ("FC points (as FC leader)", "fc_points"), ("Salvage value, bags and retainers (gil)", "salvage_value") }
             : new[] { ("FC points", "fc_points"), ("Salvage value in the FC chest (gil)", "salvage_value"), ("Salvage items in the FC chest", "salvage_items") };
@@ -678,7 +737,7 @@ public partial class MainWindow
             var values = result?.Series.FirstOrDefault()?.Values;
             var stats = values != null ? TrendsMath.Stats(values, result!.Timestamps) : null;
             Tinted(TrendValueColor(metric.Key), TrendsMath.Full(stats?.Current));
-            if (stats?.Change != null) ChangeText(stats);
+            if (stats?.Change != null) ArrowChangeText(stats);
             else Colored(Dim, result == null ? " " : "No history yet");
             Sparkline(values ?? new List<double?>(), ImGui.GetContentRegionAvail().X, 40 * ImGuiHelpers.GlobalScale, TrendColors[0]);
             if (ImGui.SmallButton($"View trend##tile{metric.Key}")) OpenTrends(metric.Key);

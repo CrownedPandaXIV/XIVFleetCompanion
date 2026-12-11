@@ -112,7 +112,7 @@ public partial class MainWindow
                 Hover(chanceHelp);
                 ImGui.SameLine();
                 ImGui.SetNextItemWidth(90 * scale);
-                if (ImGui.InputInt("##lvChance", ref lvUnlockPct, 5)) lvUnlockPct = Math.Clamp(lvUnlockPct, 1, 100);
+                if (Ui.InputInt("##lvChance", ref lvUnlockPct)) lvUnlockPct = Math.Clamp(lvUnlockPct, 1, 100);
                 Hover(chanceHelp);
                 ImGui.SameLine();
                 Ui.Text("%");
@@ -221,19 +221,19 @@ public partial class MainWindow
             if (lvChosen != null)
             {
                 ImGui.SameLine();
-                if (ImGui.SmallButton("Clear sub##lvClearSub")) { lvChosen = null; lvTarget = null; }
+                if (Ui.LinkButton("Clear sub##lvClearSub")) { lvChosen = null; lvTarget = null; }
                 Hover("Stop starting from this sub; the build stays as it is.");
             }
             ImGui.SameLine(0, 14 * scale);
             Tag($"Rank {lvRank}", softColor);
             foreach (var p in lvParts) { ImGui.SameLine(0, 4 * scale); Tag(p, softColor); }
             ImGui.SameLine(0, 12 * scale);
-            if (ImGui.SmallButton(lvEditBuild ? "Done##lvEdit" : "Change parts or rank##lvEdit")) lvEditBuild = !lvEditBuild;
+            if (Ui.LinkButton(lvEditBuild ? "Done##lvEdit" : "Change parts or rank##lvEdit")) lvEditBuild = !lvEditBuild;
             if (lvEditBuild)
             {
                 ImGui.SetNextItemWidth(110 * scale);
                 var rank = lvRank;
-                if (ImGui.InputInt("Rank##lvRank", ref rank)) { lvRank = Math.Clamp(rank, 1, g.MaxRank); lvExp = 0; lvTarget = null; }
+                if (Ui.InputInt("Rank##lvRank", ref rank)) { lvRank = Math.Clamp(rank, 1, g.MaxRank); lvExp = 0; lvTarget = null; }
                 for (var i = 0; i < 4; i++)
                 {
                     ImGui.SameLine(0, 12 * scale);
@@ -255,7 +255,7 @@ public partial class MainWindow
                         for (var rr = lvRank + 1; rr <= g.MaxRank; rr++)
                             if (ImGui.Selectable($"{Label(rr)}##lvT{rr}", rr == goal)) lvTarget = rr;
                 }
-                if (lvTarget != null) { ImGui.SameLine(); if (ImGui.SmallButton("Reset target##lvResetTarget")) lvTarget = null; }
+                if (lvTarget != null) { ImGui.SameLine(); if (Ui.LinkButton("Reset target##lvResetTarget")) lvTarget = null; }
             }
             FcLine();
 
@@ -280,7 +280,7 @@ public partial class MainWindow
         {
             HeadingRuns(("Every sub in a Free Company", null), ("   each to its next build's rank (else the top rank)", Dim));
             FcLine();
-            if (lvTargets.Count > 0) { ImGui.SameLine(); if (ImGui.SmallButton("Reset targets##lvResetTargets")) lvTargets.Clear(); }
+            if (lvTargets.Count > 0) { ImGui.SameLine(); if (Ui.LinkButton("Reset targets##lvResetTargets")) lvTargets.Clear(); }
             Choices();
             if (fcSubs.Count == 0) { Ui.Wrapped("No subs in this Free Company."); return; }
             Working(working, "Working out the plans…");
@@ -389,7 +389,7 @@ public partial class MainWindow
         }, r => LvPlanOf(r) is { Reached: true } p ? p.Hours : double.MaxValue),
         new("stages", "Stages", r =>
         {
-            if (r.Top || !Ui.SmallButton($"Stages##lvOpen{r.S.Cid}{r.S.SubName}")) return;
+            if (r.Top || !Ui.LinkButton($"Stages##lvOpen{r.S.Cid}{r.S.SubName}")) return;
             var letters = r.S.Build.Split('-');
             if (letters.Length == 4 && letters.All(l => SubRoutes.PartClass.ContainsKey(l))) for (var i = 0; i < 4; i++) lvParts[i] = letters[i];
             lvChosen = r.Key;
@@ -422,7 +422,7 @@ public partial class MainWindow
             // As the app's: the note, then a "Back to plan order" link.
             Colored(Dim, "The part swaps show between the stages in plan order.");
             ImGui.SameLine();
-            if (ImGui.SmallButton("Back to plan order##lvPlanOrder")) LvStageTable.ResetSort();
+            if (Ui.LinkButton("Back to plan order##lvPlanOrder")) LvStageTable.ResetSort();
         }
     }
 
@@ -508,7 +508,7 @@ public partial class MainWindow
         }),
         new("planner", "Voyage Planner", r =>
         {
-            if (Ui.SmallButton($"Open in Voyage Planner##lvOpen{r.Index}"))
+            if (Ui.LinkButton($"Open in Voyage Planner##lvOpen{r.Index}"))
             {
                 plannerChosen = null;
                 plannerRank = r.St.FromRank;

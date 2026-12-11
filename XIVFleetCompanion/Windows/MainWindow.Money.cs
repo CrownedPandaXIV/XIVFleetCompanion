@@ -83,8 +83,6 @@ public partial class MainWindow
     private void DrawSalvage()
     {
         reader.ReadIfDue(withMoney: true);
-        RefreshButton();
-        ImGui.SameLine();
         SalvageTable.DrawControls();
         FilterBox(ref salvageFilter, "salvage");
         ReadLine(reader.Salvage, FleetReader.MoneyEvery);
@@ -95,7 +93,6 @@ public partial class MainWindow
         ImGui.Spacing();
         GilLine("Fleet-Wide Salvage Total:", rows.Sum(s => s.Gil), rows.Count < salvage.Count ? " (the characters shown)" : "");
         BroughtBackLines(full: true);
-        ImGui.Separator();
         Ui.Text($"{Number(rows.Sum(s => s.Standard))} standard, {Number(rows.Sum(s => s.Extravagant))} extravagant");
         Colored(Dim, "Salvage in bags, retainers and saddlebags, and in the FC chest (counted on one member), at the fixed salvage prices.");
         TrendCardSection("Salvage value, whole fleet (gil)", "salvage_value");
@@ -198,13 +195,12 @@ public partial class MainWindow
     private void DrawIncome()
     {
         reader.ReadIfDue(withMoney: true);
-        RefreshButton();
-        FilterBox(ref incomeFilter, "income");
-        ReadLine(reader.Income, FleetReader.MoneyEvery);
+        // "Income over the last [N days]" (the window for all three tabs) and Filter on one line, then when it was read, as the app's.
         var income = reader.Income.Data;
+        if (income != null) IncomeWindowEditor(income.WindowDays);
+        FilterBox(ref incomeFilter, "income", sameLine: income != null);
+        ReadLine(reader.Income, FleetReader.MoneyEvery);
         if (income == null) return;
-        // Above the tabs, as the app: it's the window for all three.
-        IncomeWindowEditor(income.WindowDays);
         // What do you run? (Settings): the tabs for what isn't run are left out, as in the app.
         var subsOn = reader.Settings.Data?.UsesSubs ?? true;
         var retainersOn = reader.Settings.Data?.UsesRetainers ?? true;

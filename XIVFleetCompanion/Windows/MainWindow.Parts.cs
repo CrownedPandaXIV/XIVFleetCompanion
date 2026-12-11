@@ -114,8 +114,6 @@ public partial class MainWindow
     private void DrawParts()
     {
         reader.ReadIfDue();
-        RefreshButton();
-        FilterBox(ref partsFilter, "parts");
         ReadLine(reader.Parts, FleetReader.PartsEvery);
         var parts = reader.Parts.Data;
         if (parts == null) return;
@@ -130,9 +128,12 @@ public partial class MainWindow
         Colored(Dim, "From each sub's Sub Rules, or Fight Club's best build from rank 85 for a sub with Fight Club builds ticked (both set below and on the Subs page" + (WithApp ? ", or in the app" : "") + "). Spares in bags, " +
                      "retainers and the FC chest are used first, then the parts other subs give up when upgraded.");
 
-        // Look ahead, as the app's Parts tab (beside its tab buttons).
+        // Look ahead and Filter on one line above the tabs, as the app's.
+        ImGui.AlignTextToFramePadding();
+        Ui.Text("Look ahead");
+        ImGui.SameLine();
         ImGui.SetNextItemWidth(120 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
-        using (var combo = Ui.Combo("Look ahead##partsAhead", partsAheadDays == 0 ? "Now only" : $"{partsAheadDays} days"))
+        using (var combo = Ui.Combo("##partsAhead", partsAheadDays == 0 ? "Now only" : $"{partsAheadDays} days"))
         {
             if (combo)
                 foreach (var d in AheadChoices)
@@ -140,6 +141,7 @@ public partial class MainWindow
         }
         Hover("Also list the parts of each sub's next build (the Subs page's Next build) when it is due within this many days, "
             + "so they can be bought or crafted ahead of time. Spares go to what is needed now first. Applies to Summary, Detail and the Shopping List.");
+        FilterBox(ref partsFilter, "parts");
         if (partsAheadDays > 0 && reader.Routes.Data == null) Colored(Dim, reader.Routes.Error is { } routesError ? $"Look ahead needs the routes: {routesError}" : "Reading the routes...");
         using var tabs = ImRaii.TabBar("##partsTabs");
         if (!tabs) return;

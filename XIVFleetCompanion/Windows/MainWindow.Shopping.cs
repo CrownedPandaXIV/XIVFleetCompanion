@@ -273,14 +273,12 @@ public partial class MainWindow
             ImGui.SameLine(0, ImGui.CalcTextSize("  ").X);
             Tinted(Palette.Gil, total);
         }
-        ImGui.Separator();
+        // Columns on the heading's line, even when the section is empty, as the app's.
+        ImGui.SameLine(0, ImGui.CalcTextSize("  ").X);
+        table.DrawControls();
         if (note != null) Note(note);
         if (visible.Count == 0) Ui.Text(rows.Count > 0 ? "Everything here is already held." : empty);
-        else
-        {
-            table.DrawControls();
-            table.Draw(visible, fitRows: true);
-        }
+        else table.Draw(visible, fitRows: true);
         if (rows.Count > visible.Count) Colored(Dim, $"{rows.Count - visible.Count} more already held in full.");
     }
 
@@ -353,7 +351,7 @@ public partial class MainWindow
         }
         if (reader.Shopping.Data is not { } shop)
         {
-            Ui.Text("Reading what the fleet holds...");
+            Ui.Text("Working out the shopping list...");
             return;
         }
         UpdateShopping(parts, shop);
@@ -416,13 +414,13 @@ public partial class MainWindow
         var priced = list.Priced;
         ImGui.Spacing();
         Ui.Text("Sub parts to craft");
-        ImGui.Separator();
         TableExportUi.Heading = "Sub parts to craft";
+        var partsTable = ShopPartsTable(priced);
+        ImGui.SameLine(0, ImGui.CalcTextSize("  ").X);
+        partsTable.DrawControls();
         EditLine();
         Note("Tick parts off as you craft them" + (WithApp ? " (here or in the app); every PC sees it." : "; every game on this PC sees it.") + " Once the plugin sees a crafted part in bags, " +
                      "a retainer or the FC chest, it leaves the list by itself. The materials below are for every part on the list, made or not.");
-        var partsTable = ShopPartsTable(priced);
-        partsTable.DrawControls();
         partsTable.Draw(list.Parts, fitRows: true);
         if (list.BuyFromVendors)
             ShopSection("Buy from vendors", "Sold by NPC vendors for gil, so these are not crafted and their materials are not needed.", list.Buy, ShopBuyTable,

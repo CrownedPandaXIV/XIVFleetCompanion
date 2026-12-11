@@ -107,6 +107,10 @@ public sealed class FleetTable<T>
         return this;
     }
 
+    /// <summary>A narrow first cell on each row, before the columns and not one of them (the Roster's drag handle and ×,
+    /// as the app's row tools): not in Columns, never sorted, not exported. Null: none.</summary>
+    public Action<T>? RowTools { get; set; }
+
     /// <summary>Whether a column sorts the table (as of the last frame drawn).</summary>
     public bool Sorted => sorted;
 
@@ -136,7 +140,7 @@ public sealed class FleetTable<T>
     /// <summary>While a row is drawn: whether it belongs with the row above (the same run key, the table not sorted).</summary>
     public bool SameAsAbove { get; private set; }
 
-    private bool GroupByAccount
+    public bool GroupByAccount
     {
         get => account != null && (!config.TableGroupByAccount.TryGetValue(id, out var on) || on);
         set { config.TableGroupByAccount[id] = value; config.Save(); }
@@ -352,14 +356,16 @@ public sealed class FleetTable<T>
         using var padding = ImRaii.PushStyle(ImGuiStyleVar.CellPadding, new Vector2(ImGui.GetStyle().CellPadding.X + 2, ImGui.GetStyle().CellPadding.Y + 2) );
         // The table's right edge (it takes the width left), for the note lines drawn across a row.
         var tableRight = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
-        using var table = Ui.Table($"##{id}|{string.Join(",", shown.Select(c => c.Key))}|w", shown.Count,
+        var lead = RowTools != null ? 1 : 0;
+        using var table = Ui.Table($"##{id}|{string.Join(",", shown.Select(c => c.Key))}|w{(lead > 0 ? "|t" : "")}", shown.Count + lead,
             fitRows ? Flags & ~(ImGuiTableFlags.ScrollX | ImGuiTableFlags.ScrollY) : Flags);
         if (!table) return;
-        if (!fitRows) Ui.ScrollFreeze(1, 1);
+        if (!fitRows) Ui.ScrollFreeze(1 + lead, 1);
+        if (lead > 0) Ui.SetupColumn("##rowTools", ImGuiTableColumnFlags.NoSort | ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize | ImGuiTableColumnFlags.NoReorder | ImGuiTableColumnFlags.NoHide);
         foreach (var c in shown) Ui.SetupColumn(c.Label, c.SortKey == null ? ImGuiTableColumnFlags.NoSort : ImGuiTableColumnFlags.None);
         if (resetSort)
         {
-            for (var i = 0; i < shown.Count; i++) ImGuiP.TableSetColumnSortDirection(i, ImGuiSortDirection.None, false);
+            for (var i = 0; i < shown.Count; i++) ImGuiP.TableSetColumnSortDirection(i + lead, ImGuiSortDirection.None, false);
             resetSort = false;
         }
         Ui.HeadersRow();
@@ -367,9 +373,9 @@ public sealed class FleetTable<T>
         FleetColumn<T>? by = null;
         var ascending = true;
         var specs = ImGui.TableGetSortSpecs();
-        if (specs.SpecsCount > 0 && specs.Specs.ColumnIndex < shown.Count && specs.Specs.SortDirection != ImGuiSortDirection.None)
+        if (specs.SpecsCount > 0 && specs.Specs.ColumnIndex - lead is var sortAt && sortAt >= 0 && sortAt < shown.Count && specs.Specs.SortDirection != ImGuiSortDirection.None)
         {
-            by = shown[specs.Specs.ColumnIndex];
+            by = shown[sortAt];
             ascending = specs.Specs.SortDirection != ImGuiSortDirection.Descending;
         }
         sorted = by?.SortKey != null;
@@ -465,6 +471,11 @@ public sealed class FleetTable<T>
                 }
                 using var rowId = ImRaii.PushId(i);
                 SameAsAbove = runKey != null && !sorted && i > 0 && lines[i - 1].Heading == null && runKey(lines[i - 1].Row) == runKey(line.Row);
+                if (RowTools != null)
+                {
+                    Ui.NextColumn();
+                    RowTools(line.Row);
+                }
                 foreach (var c in shown)
                 {
                     Ui.NextColumn();
@@ -475,6 +486,11 @@ public sealed class FleetTable<T>
         }
         clipper.Destroy();
         SameAsAbove = false;
+        // A right-click on the table opens its Export menu (Copy table, Export to CSV), as the app's.
+        if (TableCapture.Current == null && ImGui.IsMouseClicked(ImGuiMouseButton.Right)
+            && Enumerable.Range(0, ImGui.TableGetColumnCount()).Any(c => (ImGui.TableGetColumnFlags(c) & ImGuiTableColumnFlags.IsHovered) != 0)
+            && !ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopupId))
+            TableExportUi.RightClicked(id);
     }
 }
 

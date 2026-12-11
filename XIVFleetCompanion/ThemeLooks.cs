@@ -131,6 +131,9 @@ namespace XIVFleetCompanion
         private static RoleColors RolesOf(string[] r) => new(Hex(r[0]), Hex(r[1]), Hex(r[2]), Hex(r[3]), Hex(r[4]), Hex(r[5]));
 
         /// <summary>The sidebar's background for a look (null: the window's own).</summary>
+        /// <summary>The colour of a link-style button (the app's --link).</summary>
+        public static Vector4 Link(ThemeChoice theme) => Info(theme).Tokens is { } t ? Hex(t.Link) : Hex(0x7AA7E0);
+
         public static Vector4? SidebarBg(ThemeChoice theme) => Info(theme).Tokens is { } t ? Hex(t.Sidebar) : null;
 
         /// <summary>The colour the selected page glows in the sidebar (Princess), or null.</summary>

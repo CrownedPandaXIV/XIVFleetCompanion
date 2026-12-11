@@ -3,6 +3,40 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.20 - 2026-12-11
+
+### Added
+- **Settings in tabs, as the app's:** General, Database, Backups, Data and Setup Help, with the same sections in the
+  same order. The tab last open is remembered.
+  - General: Syncing and Characters (the plugin's own), Look, What do you run?, Live Market Prices, Warnings,
+    Updates and Credits (moved here from the Status page).
+  - Database: the connection form as the app's (Address and Port, Database and User, the password box says
+    "(already set - leave blank to keep)", Test Database Connection, Save, and a Setup Help link), New database on this
+    PC (folded away while the connection works), Move the database to this PC (behind "Move the database here..."),
+    Leftovers, Connections in Use, Speed Check, and Move your fleet.
+  - Setup Help: Set up this PC, then Connect another PC (with Let other PCs connect and whether other PCs can reach
+    this one), The plugin, Tailscale (with a connection test) and Found a problem?, and Remove everything (behind
+    "Remove everything...", with Cancel).
+- **What's new** (Settings → General → Updates): what changed in this version and the few before it.
+- **Speed Check** (Settings → Database): "Run speed check" times what each page reads, with Copy results.
+  /xivfleet speedtest opens it there.
+
+### Changed
+- **Matched to the app across every page (third parity review):** one Refresh in the page's header; link-style
+  buttons where the app has links; labels above the fields on Trends and the Voyage Planner; number boxes without
+  -/+ buttons, saved when you leave the box (Supplies, Gil & Market, stale days); no separator lines.
+  - Character Roster: drag rows by the grip to reorder; the × beside a name removes it, asking "Remove ...?" with
+    No and Yes, remove. PCs: the × beside a PC's name.
+  - Trends: Now, Change over this span and A day on average as three figures; ▲/▼ on the Summary tiles; a
+    character's or Free Company's trends open in a box over the page.
+  - Inventory: characters and Free Companies chosen with chips and a search box.
+  - Tables: right-click a table for Copy table and Export to CSV (the Export button stays).
+  - Voyage Planner, Route Finder, Build Finder: the app's layout (grid of parts, route as chips, two-line steps,
+    the What you want box).
+  - Parts: Look ahead and Filter on one line above the tabs.
+  - Messages: "Settings → Database" where the database isn't set up yet; the backup tools and Remove everything
+    worded as the app's.
+
 ## 2.7.19 - 2026-12-11
 
 ### Changed

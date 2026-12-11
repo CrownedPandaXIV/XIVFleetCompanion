@@ -73,7 +73,8 @@ internal static class Ui
         return ImGui.SmallButton(label);
     }
 
-    public static bool InputInt(string label, ref int value, int step = 1, int stepFast = 100)
+    // A number box without the −/+ step buttons (as the app's boxes).
+    public static bool InputInt(string label, ref int value, int step = 0, int stepFast = 0)
     {
         if (Capture is { } c)
         {
@@ -81,6 +82,42 @@ internal static class Ui
             return false;
         }
         return ImGui.InputInt(label, ref value, step, stepFast);
+    }
+
+    /// <summary>The colour of link-style buttons (set from the look each frame).</summary>
+    public static Vector4 LinkColor { get; set; } = new(0.478f, 0.655f, 0.878f, 1f);
+
+    /// <summary>A link-style button, as the app's: blue underlined text, a hand on hover. label may end in ##id.</summary>
+    public static bool LinkButton(string label)
+    {
+        if (Capture is { } c)
+        {
+            c.Add("");
+            return false;
+        }
+        var shown = TableCapture.Visible(label);
+        var size = ImGui.CalcTextSize(shown);
+        var start = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton(label.Contains("##", StringComparison.Ordinal) ? label : $"{label}##link", size);
+        var hovered = ImGui.IsItemHovered();
+        var color = hovered ? LinkColor with { W = 1f } * new Vector4(1.15f, 1.15f, 1.15f, 1f) : LinkColor;
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddText(start, ImGui.GetColorU32(color), shown);
+        draw.AddLine(new Vector2(start.X, start.Y + size.Y), new Vector2(start.X + size.X, start.Y + size.Y), ImGui.GetColorU32(color));
+        if (hovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        return clicked;
+    }
+
+    /// <summary>A dotted line under the last item, as the app marks a value that has a hover.</summary>
+    public static void HoverMark()
+    {
+        if (Capture != null) return;
+        var min = ImGui.GetItemRectMin();
+        var max = ImGui.GetItemRectMax();
+        var y = max.Y + 1;
+        var color = ImGui.GetColorU32(ImGuiCol.Text, 0.6f);
+        var draw = ImGui.GetWindowDrawList();
+        for (var x = min.X; x < max.X; x += 4) draw.AddLine(new Vector2(x, y), new Vector2(Math.Min(x + 2, max.X), y), color);
     }
 
     public static Scope Combo(string label, string preview, ImGuiComboFlags flags = ImGuiComboFlags.None)
@@ -205,11 +242,17 @@ internal static class TableExportUi
     /// nearest heading above a table.</summary>
     public static string Heading { get; set; } = "";
 
+    private static string? openNext;
+
+    /// <summary>A right-click on table id: its Export menu opens (at the mouse), as the app's right-click on a table.</summary>
+    public static void RightClicked(string id) => openNext = id;
+
     /// <summary>Draws the Export button and its menu. rows: the table read as text (called only when asked).</summary>
     public static void Button(string id, string title, Func<List<List<string>>> rows)
     {
         if (TableCapture.Current != null) return;
-        if (ImGui.Button($"Export##export{id}")) ImGui.OpenPopup($"export##{id}");
+        if (ImGui.Button($"Export##export{id}") || openNext == id) ImGui.OpenPopup($"export##{id}");
+        if (openNext == id) openNext = null;
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Copy this table, or save it as a CSV file for Excel or Google Sheets.");
         using var popup = ImRaii.Popup($"export##{id}");
         if (!popup) return;

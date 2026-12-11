@@ -234,7 +234,7 @@ public sealed class Plugin : IDalamudPlugin
 
     public void OpenSpeedTest()
     {
-        MainWindow.OpenAt(MainWindow.Tab.SpeedTest);
+        MainWindow.OpenSettingsPage(MainWindow.SettingsPage.Database);
         SpeedTestPage.Run();
     }
 

@@ -208,7 +208,7 @@ public partial class MainWindow
             if (s.Gain is double g) TableCells.Right((g > 0 ? "+" : g < 0 ? "−" : "") + Gil(Math.Abs(g)), g > 0 ? Green : g < 0 ? Red : Palette.Gil);
             else { Colored(Dim, "—"); Hover("Its current route isn't in Fight Club, so the gain can't be worked out: it should still switch."); }
         }, s => s.Gain ?? double.MinValue, s => s.Gain == null),
-        new("planner", "Voyage Planner", s => { if (Ui.SmallButton($"Open in Voyage Planner##planner{s.Cid}{s.SubName}")) OpenInPlanner(s.Cid, s.SubName); Hover("Open this sub's build and route in Sub Calculator → Voyage Planner."); }, New: true),
+        new("planner", "Voyage Planner", s => { if (Ui.LinkButton($"Open in Voyage Planner##planner{s.Cid}{s.SubName}")) OpenInPlanner(s.Cid, s.SubName); Hover("Open this sub's build and route in Sub Calculator → Voyage Planner."); }, New: true),
     }, s => AccountOf(s.Cid), "subs")
         .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world");
 
@@ -232,9 +232,7 @@ public partial class MainWindow
     private void DrawRoutes()
     {
         reader.ReadIfDue();
-        RefreshButton();
         // The table's controls at the top, as the app's.
-        ImGui.SameLine();
         RoutesTable.DrawControls();
         FilterBox(ref routesFilter, "routes");
         ReadLine(reader.Routes, FleetReader.PartsEvery);

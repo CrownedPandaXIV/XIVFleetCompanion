@@ -112,22 +112,30 @@ public partial class MainWindow
         var pad = new Vector2(padX, padY) * scale;
         var draw = ImGui.GetWindowDrawList();
         var start = ImGui.GetCursorScreenPos();
-        var right = start.X + ImGui.GetContentRegionAvail().X;
-        draw.ChannelsSplit(2);
-        draw.ChannelsSetCurrent(1);
+        // Inside another box, up to its padding (boxInset), not the window's edge.
+        var right = start.X + ImGui.GetContentRegionAvail().X - boxInset;
+        // A fill needs drawing under the content (two channels); a border alone is drawn after it, so boxes can sit
+        // inside boxes (channels can't be split twice).
+        if (fill != null) { draw.ChannelsSplit(2); draw.ChannelsSetCurrent(1); }
         ImGui.SetCursorScreenPos(start + pad);
+        boxInset += pad.X;
         ImGui.BeginGroup();
         content();
         ImGui.EndGroup();
+        boxInset -= pad.X;
         var end = ImGui.GetItemRectMax() + pad;
         if (fullWidth) end.X = Math.Max(end.X, right);
-        draw.ChannelsSetCurrent(0);
-        if (fill is Vector4 f) draw.AddRectFilled(start, end, ImGui.GetColorU32(f), 6 * scale);
+        if (fill is Vector4 f)
+        {
+            draw.ChannelsSetCurrent(0);
+            draw.AddRectFilled(start, end, ImGui.GetColorU32(f), 6 * scale);
+        }
         draw.AddRect(start, end, ImGui.GetColorU32(ImGuiCol.Border), 6 * scale);
-        draw.ChannelsMerge();
+        if (fill != null) draw.ChannelsMerge();
         ImGui.SetCursorScreenPos(start);
         ImGui.Dummy(end - start);
     }
+    private float boxInset;
 
     // The next piece goes on the same line when it fits (width), else on the next.
     private static void Flow(float width)
@@ -155,61 +163,64 @@ public partial class MainWindow
         finderMap ??= g.Maps.Count > 0 ? g.Maps[^1].Id : null;
         var scale = ImGuiHelpers.GlobalScale;
 
-        // 1. What you want: the map, add a sector, then a card for each sector with its goals.
-        HeadingRuns(("What you want", null), ($"   {finderGoals.Count} of 5 sectors", Dim));
-        if (finderGoals.Count > 0) { ImGui.SameLine(0, 12 * scale); if (ImGui.SmallButton("Clear goals##finderClearGoals")) finderGoals.Clear(); }
-        FinderItemSearch(g, data);
-        if (finderSwitchTo is { } sw)
+        // 1. What you want: the map, add a sector, then a card for each sector with its goals, in one frame, as the app's.
+        Boxed(() =>
         {
-            using (ImRaii.PushColor(ImGuiCol.Text, Amber))
-                Ui.Wrapped($"{sw.Sector.Location}: {sw.Sector.Name} is on {g.Maps.FirstOrDefault(m => m.Id == sw.Sector.Map).Name}. A voyage stays on one map, " +
-                           $"so switching clears your {finderGoals.Count} sector{(finderGoals.Count == 1 ? "" : "s")} here.");
-            if (ImGui.Button("Switch map##finderSwitch"))
+            HeadingRuns(("What you want", null), ($"   {finderGoals.Count} of 5 sectors", Dim));
+            if (finderGoals.Count > 0) { ImGui.SameLine(0, 12 * scale); if (Ui.LinkButton("Clear goals##finderClearGoals")) finderGoals.Clear(); }
+            FinderItemSearch(g, data);
+            if (finderSwitchTo is { } sw)
             {
-                finderMap = sw.Sector.Map;
-                finderGoals.Clear();
-                finderGoals.Add(new BuildFinder.Goal(sw.Sector.Id, 0, false, false, new List<uint> { sw.Item }));
-                finderSwitchTo = null;
+                using (ImRaii.PushColor(ImGuiCol.Text, Amber))
+                    Ui.Wrapped($"{sw.Sector.Location}: {sw.Sector.Name} is on {g.Maps.FirstOrDefault(m => m.Id == sw.Sector.Map).Name}. A voyage stays on one map, " +
+                               $"so switching clears your {finderGoals.Count} sector{(finderGoals.Count == 1 ? "" : "s")} here.");
+                if (ImGui.Button("Switch map##finderSwitch"))
+                {
+                    finderMap = sw.Sector.Map;
+                    finderGoals.Clear();
+                    finderGoals.Add(new BuildFinder.Goal(sw.Sector.Id, 0, false, false, new List<uint> { sw.Item }));
+                    finderSwitchTo = null;
+                }
+                ImGui.SameLine();
+                if (Ui.LinkButton("Cancel##finderSwitchCancel")) finderSwitchTo = null;
             }
-            ImGui.SameLine();
-            if (ImGui.SmallButton("Cancel##finderSwitchCancel")) finderSwitchTo = null;
-        }
-        if (finderNote != null) Colored(Amber, finderNote);
-        FieldLabel("Map");
-        ImGui.SetNextItemWidth(220 * scale);
-        using (var combo = ImRaii.Combo("##finderMap", g.Maps.FirstOrDefault(m => m.Id == finderMap).Name ?? ""))
-        {
-            if (combo)
-                foreach (var m in g.Maps)
-                    if (ImGui.Selectable(m.Name, m.Id == finderMap)) { finderMap = m.Id; finderGoals.Clear(); }
-        }
-        var onMap = g.Sectors.Values.Where(s => s.Map == finderMap && finderGoals.All(x => x.SectorId != s.Id)).OrderBy(s => s.Id).ToList();
-        if (!onMap.Any(s => s.Id == finderAdding)) finderAdding = onMap.FirstOrDefault()?.Id ?? 0;
-        string SectorLabel(SubSector s) => $"{s.Location}: {s.Name} (rank {s.RankReq}){(data.Find(s.Id) == null ? ", no loot data yet" : "")}";
-        using (ImRaii.Disabled(finderGoals.Count >= 5 || onMap.Count == 0))
-        {
-            Flow(FieldWidth("Add a sector", 300) + ImGui.CalcTextSize("Add").X + 30 * scale);
-            FieldLabel("Add a sector");
-            ImGui.SetNextItemWidth(300 * scale);
-            using (var combo = ImRaii.Combo("##finderAdd", onMap.FirstOrDefault(s => s.Id == finderAdding) is { } a ? SectorLabel(a) : ""))
+            if (finderNote != null) Colored(Amber, finderNote);
+            FieldLabel("Map");
+            ImGui.SetNextItemWidth(220 * scale);
+            using (var combo = ImRaii.Combo("##finderMap", g.Maps.FirstOrDefault(m => m.Id == finderMap).Name ?? ""))
             {
                 if (combo)
-                    foreach (var s in onMap)
-                        if (ImGui.Selectable($"{SectorLabel(s)}##finderAdd{s.Id}", s.Id == finderAdding)) finderAdding = s.Id;
+                    foreach (var m in g.Maps)
+                        if (ImGui.Selectable(m.Name, m.Id == finderMap)) { finderMap = m.Id; finderGoals.Clear(); }
             }
-            ImGui.SameLine();
-            if (ImGui.Button("Add##finderAddButton") && finderAdding > 0 && finderGoals.Count < 5)
-                finderGoals.Add(new BuildFinder.Goal(finderAdding, 0, false, false, new List<uint>()));
-        }
-        if (finderGoals.Count == 0) Colored(Dim, "Add up to 5 sectors, then say what you want from each.");
-        for (var i = 0; i < finderGoals.Count; i++)
-        {
-            ImGui.Spacing();
-            var index = i;
-            var removed = false;
-            Boxed(() => removed = FinderSectorCard(index, g, data), null, true);
-            if (removed) break;
-        }
+            var onMap = g.Sectors.Values.Where(s => s.Map == finderMap && finderGoals.All(x => x.SectorId != s.Id)).OrderBy(s => s.Id).ToList();
+            if (!onMap.Any(s => s.Id == finderAdding)) finderAdding = onMap.FirstOrDefault()?.Id ?? 0;
+            string SectorLabel(SubSector s) => $"{s.Location}: {s.Name} (rank {s.RankReq}){(data.Find(s.Id) == null ? ", no loot data yet" : "")}";
+            using (ImRaii.Disabled(finderGoals.Count >= 5 || onMap.Count == 0))
+            {
+                Flow(FieldWidth("Add a sector", 300) + ImGui.CalcTextSize("Add").X + 30 * scale);
+                FieldLabel("Add a sector");
+                ImGui.SetNextItemWidth(300 * scale);
+                using (var combo = ImRaii.Combo("##finderAdd", onMap.FirstOrDefault(s => s.Id == finderAdding) is { } a ? SectorLabel(a) : ""))
+                {
+                    if (combo)
+                        foreach (var s in onMap)
+                            if (ImGui.Selectable($"{SectorLabel(s)}##finderAdd{s.Id}", s.Id == finderAdding)) finderAdding = s.Id;
+                }
+                ImGui.SameLine();
+                if (ImGui.Button("Add##finderAddButton") && finderAdding > 0 && finderGoals.Count < 5)
+                    finderGoals.Add(new BuildFinder.Goal(finderAdding, 0, false, false, new List<uint>()));
+            }
+            if (finderGoals.Count == 0) Colored(Dim, "Add up to 5 sectors, then say what you want from each.");
+            for (var i = 0; i < finderGoals.Count; i++)
+            {
+                ImGui.Spacing();
+                var index = i;
+                var removed = false;
+                Boxed(() => removed = FinderSectorCard(index, g, data), null, true);
+                if (removed) break;
+            }
+        }, null, true);
 
         // 2. The options.
         ImGui.Spacing();
@@ -229,7 +240,7 @@ public partial class MainWindow
         FieldLabel("Parts you own");
         SubPicker("finder", finderFor, s => finderFor = (s.Cid, s.SubName));
         ImGui.SameLine();
-        if (finderFor != null) { if (ImGui.SmallButton("Whole fleet##finderFleet")) finderFor = null; }
+        if (finderFor != null) { if (Ui.LinkButton("Whole fleet##finderFleet")) finderFor = null; }
         else Colored(Dim, "whole fleet");
 
         if (finderGoals.Count == 0) { FinderFoot(); return; }
@@ -367,7 +378,7 @@ public partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.SetNextItemWidth(360 * scale);
         ImGui.InputTextWithHint("##finderSearch", "Find an item, e.g. Cocobolo Lumber", ref finderSearch, 64);
-        if (finderSearch.Length > 0) { ImGui.SameLine(); if (ImGui.SmallButton("Clear##finderSearchClear")) finderSearch = ""; }
+        if (finderSearch.Length > 0) { ImGui.SameLine(); if (Ui.LinkButton("Clear##finderSearchClear")) finderSearch = ""; }
         if (finderSearch.Trim().Length < 2) return;
         var found = FinderItems(g, data).Where(x => Matches(finderSearch, x.Name)).GroupBy(x => x.ItemId)
             .OrderBy(x => x.First().Name, StringComparer.CurrentCulture).ToList();
@@ -457,14 +468,19 @@ public partial class MainWindow
                 {
                     // Any clears the slot's filter: lit while there is one, so it's plain how to clear it.
                     var filtered = finderSlots[i] != null;
-                    using (ImRaii.PushColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.ButtonActive), filtered))
-                        if (ImGui.SmallButton("Any")) finderSlots[i] = null;
+                    if (filtered)
+                    {
+                        using (ImRaii.PushColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.ButtonActive)))
+                            if (ImGui.SmallButton("Any")) finderSlots[i] = null;
+                    }
+                    else if (Ui.LinkButton("Any")) finderSlots[i] = null;
                     if (filtered) Hover("Clear this slot's filter");
                     ImGui.SameLine();
-                    if (ImGui.SmallButton("Standard only")) finderSlots[i] = new BuildFinder.SlotFilter(false, FinderStandard.ToList());
-                    if (ImGui.SmallButton("Modified only")) finderSlots[i] = new BuildFinder.SlotFilter(false, FinderModified.ToList());
+                    if (Ui.LinkButton("Standard only")) finderSlots[i] = new BuildFinder.SlotFilter(false, FinderStandard.ToList());
                     ImGui.SameLine();
-                    if (ImGui.SmallButton("Ones I own")) finderSlots[i] = new BuildFinder.SlotFilter(true, Array.Empty<string>());
+                    if (Ui.LinkButton("Modified only")) finderSlots[i] = new BuildFinder.SlotFilter(false, FinderModified.ToList());
+                    ImGui.SameLine();
+                    if (Ui.LinkButton("Ones I own")) finderSlots[i] = new BuildFinder.SlotFilter(true, Array.Empty<string>());
                     ImGui.Separator();
                     var letters = finderSlots[i] is { Own: false } f ? f.Letters.ToList() : new List<string>();
                     foreach (var l in FinderStandard.Concat(FinderModified))
@@ -482,7 +498,7 @@ public partial class MainWindow
         if (finderSlots.Any(f => f != null))
         {
             ImGui.SameLine(0, 14 * scale);
-            if (ImGui.SmallButton("Clear filters##finderSlotsClear")) Array.Clear(finderSlots);
+            if (Ui.LinkButton("Clear filters##finderSlotsClear")) Array.Clear(finderSlots);
         }
     }
 
@@ -499,7 +515,7 @@ public partial class MainWindow
         ImGui.SameLine();
         Colored(Dim, $"rank {s?.RankReq}");
         ImGui.SameLine(0, 16 * scale);
-        if (ImGui.SmallButton($"Remove##finderRemove{goal.SectorId}")) { finderGoals.RemoveAt(i); return true; }
+        if (Ui.LinkButton($"Remove##finderRemove{goal.SectorId}")) { finderGoals.RemoveAt(i); return true; }
         if (d == null) { Colored(Dim, "No XIVStats data for this sector yet, so it can't set a goal."); return false; }
 
         FieldLabel("Loot tier");
@@ -699,7 +715,7 @@ public partial class MainWindow
         }, r => r.MissingParts?.Count ?? -1),
         new("planner", "Voyage Planner / Compare", r =>
         {
-            if (Ui.SmallButton($"Open in Voyage Planner##finder{string.Concat(r.Parts)}")) FinderOpen(r);
+            if (Ui.LinkButton($"Open in Voyage Planner##finder{string.Concat(r.Parts)}")) FinderOpen(r);
             Hover("Open this build and the route in Sub Calculator → Voyage Planner.");
             ImGui.SameLine();
             CmpAddButton($"finder{string.Concat(r.Parts)}{r.Rank}", string.Concat(r.Parts), "from the Build Finder", r.Rank, r.Parts, finderResult?.Route.Select(x => x.Id).ToList());

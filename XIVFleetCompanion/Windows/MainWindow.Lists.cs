@@ -28,9 +28,9 @@ public partial class MainWindow
     private static bool Matches(string filter, params string?[] values) =>
         FleetOrder.MatchesWords(string.Join("\n", values.Where(v => v != null)), filter);
 
-    private void FilterBox(ref string filter, string id)
+    private void FilterBox(ref string filter, string id, bool sameLine = true)
     {
-        ImGui.SameLine();
+        if (sameLine) ImGui.SameLine();
         ImGui.SetNextItemWidth(180 * ImGuiHelpers.GlobalScale);
         ImGui.InputText($"Filter##filter{id}", ref filter, 64);
     }
@@ -140,7 +140,6 @@ public partial class MainWindow
                 ? $"Last played {c.LoggedInAt.Value:g} on the PC or account that syncs it. Only that one syncs the character; others that have it leave it alone."
                 : "No login recorded yet: every game that has the character syncs it.");
         }, c => FleetReader.SyncedBy(c.LoginPc, c.LoginLabel)),
-        new("remove", "Remove", RemoveCharacterCell, New: true),
     }, c => c.Account, "characters", rows =>
     {
         // "Synced by" is usually the same for a whole account: said once, in its band (the column is still there).
@@ -152,8 +151,6 @@ public partial class MainWindow
     private void DrawRoster()
     {
         reader.ReadIfDue(withLists: true);
-        RefreshButton();
-        ImGui.SameLine();
         // As the app's: columns for what isn't run (What do you run?) start hidden; they can still be added in Columns.
         var subsOn = reader.Settings.Data?.UsesSubs ?? true;
         var retainersOn = reader.Settings.Data?.UsesRetainers ?? true;
@@ -163,21 +160,15 @@ public partial class MainWindow
         ReadLine(reader.Roster, FleetReader.ListsEvery);
         TrendCardSection("Gil, whole fleet", "gil");
         EditLine();
-        if (rosterOrderDraft != null)
-        {
-            DrawRosterOrder();
-            return;
-        }
         var roster = reader.Roster.Data;
         if (roster == null) return;
-        if (ImGui.Button("Change order##roster")) rosterOrderDraft = FleetOrder.Roster(roster, c => c.SortIndex, c => c.Character).ToList();
-        Hover("Move characters up or down in the Character Roster order (used everywhere" + (WithApp ? ", in the game and the app)." : ")."));
         if (roster.Count == 0) { Ui.Text("No rows found."); return; }
         var shownRoster = roster.Where(c => Matches(rosterFilter, c.Character, c.World, c.Account, c.FcName)).ToList();
         if (shownRoster.Count == 0) { Ui.Text("Nothing matches."); return; }
         // The notes above the table, as the app's.
         NoLabelNote(characters: roster.Count(c => c.Account.Length == 0));
         SkipsNote(reader.PcNotesRead.Data);
+        RosterTable.RowTools ??= RosterRowTools;
         RosterTable.Draw(shownRoster);
     }
 
@@ -209,6 +200,8 @@ public partial class MainWindow
             // Green when the gear meets the retainer's gear target, amber when it falls short, plain with no target.
             var meets = x.Check == "meets" ? Green : x.Check == "short" ? Amber : (Vector4?)null;
             if (x.Ilvl.HasValue) TableCells.Right(x.Ilvl.Value.ToString("0.0", CultureInfo.CurrentCulture), meets); else Colored(Dim, "—");
+            // A dotted line under it when it has a hover, as the app's.
+            if (!x.R.ItemsSeen || x.Slots.Count > 0) Ui.HoverMark();
             if (!x.R.ItemsSeen) Hover("Allagan Tools hasn't seen this retainer's items yet: open it at a summoning bell on a PC running the plugin.");
             else GearHover(x.R, x.Job, x.Slots);
         }, x => x.Ilvl ?? 0, x => x.Ilvl == null),
@@ -249,8 +242,6 @@ public partial class MainWindow
     private void DrawRetainers()
     {
         reader.ReadIfDue(withLists: true);
-        RefreshButton();
-        ImGui.SameLine();
         RetainersTable.DrawControls();
         FilterBox(ref retainersFilter, "retainers");
         ReadLine(reader.Retainers, FleetReader.ListsEvery);
@@ -332,7 +323,9 @@ public partial class MainWindow
             ImGui.TableNextColumn();
             var color = slot.Status == "OK" ? Green : slot.Status is "Mismatch" or "Wrong Job" or "Empty" ? Red : Dim;
             Colored(color, slot.Status ?? "—");
-            if (!popup || !FleetReader.CanSuggest(slot, r.TargetMode, r.TargetValue) || !ImGui.IsItemHovered()) continue;
+            if (!popup || !FleetReader.CanSuggest(slot, r.TargetMode, r.TargetValue)) continue;
+            Ui.HoverMark();
+            if (!ImGui.IsItemHovered()) continue;
             var key = (job, r.TargetMode, r.TargetValue, r.OnlyCrafted, slot.Label);
             if (!gearSuggestions.TryGetValue(key, out var found))
                 gearSuggestions[key] = found = FleetReader.GearSuggestions(GameNames.GearItems(job), r.TargetMode, r.TargetValue, r.OnlyCrafted, slot.Label);
@@ -364,7 +357,8 @@ public partial class MainWindow
 
     private FleetTable<PcRow> PcsTable => pcsTable ??= new FleetTable<PcRow>("pcs", plugin.Configuration, new List<FleetColumn<PcRow>>
     {
-        new("pc", "PC", p => Ui.Text(p.Pc), p => p.Pc, Locked: true),
+        // The name, then the × that removes it (asks first), as the app's.
+        new("pc", "PC", p => { Ui.Text(p.Pc); ImGui.SameLine(); RemovePcCell(p); }, p => p.Pc, Locked: true),
         new("account", "Account", p => Ui.Text(p.Account.Length > 0 ? p.Account : "—"), p => p.Account),
         new("plugin", "Plugin", p =>
         {
@@ -412,7 +406,6 @@ public partial class MainWindow
             Colored(Amber, $"{p.Problems.Count} thing{(p.Problems.Count == 1 ? "" : "s")}");
             Hover(string.Join("\n", p.Problems));
         }, p => p.Problems.Count),
-        new("remove", "Remove", RemovePcCell, New: true),
     });
 
     // A span as the app's formatSpan: minutes under an hour, hours under two days, then days.
@@ -421,11 +414,9 @@ public partial class MainWindow
     private void DrawPcs()
     {
         reader.ReadIfDue(withLists: true);
-        RefreshButton();
-        ImGui.SameLine();
         PcsTable.DrawControls();
         Note((WithApp ? "Each PC running the plugin, per account label, as of its last sync." : "Each game on this PC that syncs, per account label, as of its last sync.")
-            + " \"Check what I can see\" (/xivfleet check) on a PC also shows its result here. A PC no longer used can be removed with the Remove button beside it.");
+            + " \"Check what I can see\" (/xivfleet check) on a PC also shows its result here. A PC no longer used can be removed with the × beside its name.");
         ReadLine(reader.Pcs, FleetReader.ListsEvery);
         EditLine();
         SharedSyncWarning();
@@ -439,12 +430,8 @@ public partial class MainWindow
             return;
         }
         var checks = pcs.Where(p => p.CheckText != null).ToList();
-        // The table above, each setup's last "Check what I can see" below (folded), sharing the page.
-        var below = checks.Count * ImGui.GetFrameHeightWithSpacing();
-        using (var top = ImRaii.Child("##pcsTable", new Vector2(0, Math.Max(120 * ImGuiHelpers.GlobalScale, ImGui.GetContentRegionAvail().Y - below)), false))
-        {
-            if (top.Success) PcsTable.Draw(pcs);
-        }
+        // The table at full length, as the app's, each setup's last "Check what I can see" below it (folded).
+        PcsTable.Draw(pcs, fitRows: true);
         var now = DateTime.Now;
         foreach (var p in checks)
         {
@@ -499,7 +486,7 @@ public partial class MainWindow
         {
             if (moved.Waiting.Count > 0)
                 AmberWrapped($"The database moved here from {moved.From} {FleetReader.Ago(moved.At, now)}. Still to switch over: {string.Join(", ", moved.Waiting)}. " +
-                             $"Each switches by itself at its next sync, while {moved.From} is still on. A PC that's no longer used can be removed with the Remove button beside it.");
+                             $"Each switches by itself at its next sync, while {moved.From} is still on. A PC that's no longer used can be removed with the × beside its name.");
             else if (now - moved.At < TimeSpan.FromDays(14))
                 Colored(Dim, $"The database moved here from {moved.From} {FleetReader.Ago(moved.At, now)}, and every PC has switched over. The old copy on " +
                              $"{moved.From} isn't used any more; you can remove it there (the app's Settings → Database → Leftovers from moving the database).");
@@ -595,8 +582,6 @@ public partial class MainWindow
     private void DrawFcs()
     {
         reader.ReadIfDue(withLists: true);
-        RefreshButton();
-        ImGui.SameLine();
         FcsTable.DrawControls();
         FilterBox(ref fcsFilter, "fcs");
         ReadLine(reader.Fcs, FleetReader.ListsEvery);

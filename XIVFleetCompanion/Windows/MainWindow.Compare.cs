@@ -128,7 +128,7 @@ public partial class MainWindow
         ImGui.SameLine();
         Colored(Dim, full ? "Take one out to add another." : "or use Add to compare on the Build Finder or Voyage Planner.");
         // At the end of the row, as the app's.
-        if (cmpBuilds.Count > 0) { ImGui.SameLine(0, 12 * scale); if (ImGui.SmallButton("Remove all builds##cmpRemoveAll")) { cmpBuilds.Clear(); cmpEditing = null; } }
+        if (cmpBuilds.Count > 0) { ImGui.SameLine(0, 12 * scale); if (Ui.LinkButton("Remove all builds##cmpRemoveAll")) { cmpBuilds.Clear(); cmpEditing = null; } }
 
         // 2. The route.
         ImGui.Spacing();
@@ -176,7 +176,7 @@ public partial class MainWindow
                 if (ImGui.SmallButton($"×##cmpRemove{cmpRoute[i]}")) { cmpRoute.RemoveAt(i); break; }
                 Hover("Remove");
             }
-            if (cmpRoute.Count > 0) { ImGui.SameLine(0, 12 * scale); if (ImGui.SmallButton("Clear route##cmpClearRoute")) cmpRoute.Clear(); }
+            if (cmpRoute.Count > 0) { ImGui.SameLine(0, 12 * scale); if (Ui.LinkButton("Clear route##cmpClearRoute")) cmpRoute.Clear(); }
             // Best order: the fastest the build with the most range can fly (time doesn't depend on the build).
             if (cmpRoute.Count > 1 && cmpBuilds.Count > 0)
             {
@@ -218,7 +218,7 @@ public partial class MainWindow
                     }
                 Hover(SectorHover(g, s));
             }
-            if (cmpMust.Count > 0) { ImGui.SameLine(0, 8 * scale); if (ImGui.SmallButton("Clear##cmpMustClear")) cmpMust.Clear(); }
+            if (cmpMust.Count > 0) { ImGui.SameLine(0, 8 * scale); if (Ui.LinkButton("Clear##cmpMustClear")) cmpMust.Clear(); }
         }
 
         // 3. Side by side, worked out in the background when anything changes.
@@ -363,13 +363,13 @@ public partial class MainWindow
             Tag($"Rank {b.Rank}", softColor);
             foreach (var p in b.Parts) { ImGui.SameLine(0, 4 * scale); Tag(p, softColor); }
             PartRankNote(PlannerGameData(), b.Rank, b.Parts);
-            if (ImGui.SmallButton(cmpEditing == i ? "Done" : "Change")) cmpEditing = cmpEditing == i ? null : i;
+            if (Ui.LinkButton(cmpEditing == i ? "Done" : "Change")) cmpEditing = cmpEditing == i ? null : i;
             if (cmpEditing == i)
             {
                 var g2 = PlannerGameData();
                 ImGui.SetNextItemWidth(110 * scale);
                 var rank = b.Rank;
-                if (ImGui.InputInt("Rank", ref rank) && g2 != null) { b.Rank = Math.Clamp(rank, 1, g2.MaxRank); b.Changed = b.Who.Length > 0 && !b.Who.StartsWith("from the "); }
+                if (Ui.InputInt("Rank", ref rank) && g2 != null) { b.Rank = Math.Clamp(rank, 1, g2.MaxRank); b.Changed = b.Who.Length > 0 && !b.Who.StartsWith("from the "); }
                 for (var s = 0; s < 4; s++)
                 {
                     ImGui.SetNextItemWidth(170 * scale);
@@ -483,7 +483,7 @@ public partial class MainWindow
             ImGui.TableNextColumn();
             var b = cmpBuilds[i];
             var route = result?.Columns[i].Route is { Count: > 0 } rt ? rt : cmpRoute;
-            if (Ui.SmallButton($"Open in Voyage Planner##cmpOpen{i}"))
+            if (Ui.LinkButton($"Open in Voyage Planner##cmpOpen{i}"))
             {
                 plannerChosen = null;
                 plannerRank = b.Rank;

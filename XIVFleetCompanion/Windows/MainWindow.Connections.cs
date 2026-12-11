@@ -37,7 +37,7 @@ public partial class MainWindow
     private void DrawConnectionsInUse()
     {
         if (plugin.OnThisPc || plugin.Configuration.FleetStore != FleetStoreChoice.SharedDatabase) return;
-        if (!ImGui.CollapsingHeader("Connections in Use")) { connectionsAsked = false; return; }
+        Heading("Connections in Use");
         if (!connectionsAsked) ReadConnections();
         Colored(Dim, "Each PC's app and plugin takes some of the database's connection slots. When they run out, the plugins can't sync. " +
                      "Other: anything else connected, such as pgAdmin.");
@@ -95,7 +95,7 @@ public partial class MainWindow
 
     private void DrawSubCalculatorData()
     {
-        if (!ImGui.CollapsingHeader("Sub Calculator Data")) return;
+        Heading("Sub Calculator Data");
         Colored(Dim, "The loot and breakpoints the Sub Calculator works from (XIVStats and Pepper's ship guide). " +
                      "A newer copy is checked for once a day and used when there is one.");
         var made = SubCalculatorData.Current().About.Made;

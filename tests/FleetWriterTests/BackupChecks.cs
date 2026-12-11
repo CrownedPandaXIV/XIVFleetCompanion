@@ -85,7 +85,7 @@ internal static partial class Program
                 "backups: a PostgreSQL service's folder found from its command, as the app finds it");
 
             // Get the backup tools: the download for the database's version, and only the tools' files kept from the zip.
-            Check(PgBackups.ChooseDownload(160004).File?.Version == "16.15" && PgBackups.ChooseDownload(130010).Message == "The database runs PostgreSQL 13. The tools can be fetched for PostgreSQL 14 to 18 only.",
+            Check(PgBackups.ChooseDownload(160004).File?.Version == "16.15" && PgBackups.ChooseDownload(130010).Message == "The database runs PostgreSQL 13. The backup tools can be downloaded for PostgreSQL 14 to 18 only.",
                 "backups: Get the backup tools picks the database's version, and says when there is none");
             var zip = Path.Combine(folder, "pg.zip");
             using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))

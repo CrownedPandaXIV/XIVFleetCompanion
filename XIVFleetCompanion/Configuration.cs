@@ -48,6 +48,9 @@ public class Configuration : IPluginConfiguration
     // Plugin's start); a new one is asked first (the main window).
     public FleetStoreChoice FleetStore { get; set; } = FleetStoreChoice.NotChosen;
     public string FCTrackerConfigPath { get; set; } = "";
+
+    // The Settings tab last open (General, Database, Backups, Data, Setup Help), as the app remembers it.
+    public string SettingsPage { get; set; } = "General";
     public string AccountLabel { get; set; } = "";
     // The account label this setup's logins were last recorded under (null: none yet), so a changed label can
     // move them along (see Plugin.KeepOwnCharactersAsync).

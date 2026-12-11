@@ -15,7 +15,7 @@ namespace XIVFleetCompanion
         public const string CantReach = "Can't reach the database. Check the PC with the database is on, and that Tailscale is connected if you use it. It tries again at every sync.";
         public const string WrongLogin = "The database refused the username or password. Check them in the plugin's Settings (they're the same as on your other PCs).";
         public const string NoDatabase = "The database named in the plugin's Settings doesn't exist there. Check the name matches the one your other PCs use.";
-        public const string NoCredential = "No shared database saved yet. Enter its details in the plugin's Settings (the same as on your other PCs), or make one with Settings → Database tools.";
+        public const string NoCredential = "No shared database saved yet. Enter its details in Settings → Database (the same as on your other PCs), or make one with Settings → Setup Help → Set up this PC.";
         public const string NotChosen = "Choose where your fleet data lives first (the plugin's window asks).";
         public const string FileBusy = "Another game on this PC kept the fleet file busy for too long. It tries again at the next sync.";
         public const string FileDiskFull = "The disk with the fleet file is full, so nothing could be saved. Free some space; it tries again at the next sync.";

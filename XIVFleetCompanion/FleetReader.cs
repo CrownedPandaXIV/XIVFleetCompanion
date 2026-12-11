@@ -244,7 +244,7 @@ namespace XIVFleetCompanion
         // One read on a connection of its own.
         private async Task RunRead(Func<DbConnection, Task> work)
         {
-            var cs = connectionString() ?? throw new InvalidOperationException("The database isn't set up yet (Settings tab).");
+            var cs = connectionString() ?? throw new InvalidOperationException("The database isn't set up yet (Settings → Database).");
             DbConnection conn;
             try
             {
@@ -299,7 +299,7 @@ namespace XIVFleetCompanion
         // The connection for one read: through `open` (which follows a moved database), else the connection string.
         private async Task<DbConnection> OpenAsync(string cs)
         {
-            if (open != null) return await open() ?? throw new InvalidOperationException("The database isn't set up yet (Settings tab).");
+            if (open != null) return await open() ?? throw new InvalidOperationException("The database isn't set up yet (Settings → Database).");
             var conn = new NpgsqlConnection(cs);
             try
             {
@@ -355,7 +355,7 @@ namespace XIVFleetCompanion
             var cs = connectionString();
             if (cs == null)
             {
-                const string notSetUp = "The database isn't set up yet (Settings tab).";
+                const string notSetUp = "The database isn't set up yet (Settings → Database).";
                 Subs = Subs with { Error = notSetUp };
                 Alerts = Alerts with { Error = notSetUp };
                 Supplies = Supplies with { Error = notSetUp };
@@ -1227,7 +1227,7 @@ namespace XIVFleetCompanion
             var cs = connectionString();
             if (cs == null)
             {
-                LastEdit = new EditNote(what, "The database isn't set up yet (Settings tab).", DateTime.Now);
+                LastEdit = new EditNote(what, "The database isn't set up yet (Settings → Database).", DateTime.Now);
                 return;
             }
             editing = true;
@@ -1333,7 +1333,7 @@ namespace XIVFleetCompanion
             var cs = connectionString();
             if (cs == null)
             {
-                foreach (var (key, _) in trendQueue) Finished(key, null, "The database isn't set up yet (Settings tab).");
+                foreach (var (key, _) in trendQueue) Finished(key, null, "The database isn't set up yet (Settings → Database).");
                 trendQueue.Clear();
                 return;
             }
@@ -1497,7 +1497,7 @@ namespace XIVFleetCompanion
             var cs = connectionString();
             if (cs == null)
             {
-                failed("The database isn't set up yet (Settings tab).");
+                failed("The database isn't set up yet (Settings → Database).");
                 return;
             }
             inventoryBusy = true;

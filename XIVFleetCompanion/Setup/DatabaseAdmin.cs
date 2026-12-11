@@ -667,15 +667,15 @@ namespace XIVFleetCompanion.Setup
             }
             if (undoConnections) removes.Add("Other PCs' access to this PC's PostgreSQL (the firewall rule and the lines that were added)");
             removes.Add("The daily backup task");
-            removes.Add("This PC's database settings, including the saved connection");
+            removes.Add("The plugin's database settings, including the saved connection");
             if (f.PostgresHere && !removePostgres)
                 keeps.Add(installedPort != null && !here
-                    ? "PostgreSQL itself (none of the fleet's databases is in it now; Leftovers from moving the database can remove it)"
-                    : "PostgreSQL itself (it wasn't installed for the fleet, so other things may use it)");
+                    ? "PostgreSQL itself (none of the fleet's databases is in it now; Settings → Database → Leftovers from moving the database can remove it)"
+                    : "PostgreSQL itself (it wasn't installed for XIV Fleet Companion, so other things may use it)");
             if (c != null && !f.DbOnThisPc) keeps.Add($"The database on {c.Host} (it's on another PC)");
-            if (f.TailscaleHere && !canRemoveTailscale) keeps.Add("Tailscale (it wasn't installed for the fleet)");
+            if (f.TailscaleHere && !canRemoveTailscale) keeps.Add("Tailscale (it wasn't installed for XIV Fleet Companion)");
             keeps.Add("Your backup files");
-            keeps.Add("The plugin itself (remove it in the game's plugin list)");
+            keeps.Add("The plugin (remove it in the game's plugin list)");
             return new RemovalPlan(removePostgres, dropDatabase, undoConnections, canRemoveTailscale, port, here ? c!.Database : null, here ? c!.User : null,
                 movedAway != null, local, dropDatabase, local, removes, keeps);
         }
