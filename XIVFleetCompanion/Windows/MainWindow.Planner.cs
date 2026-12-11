@@ -375,10 +375,22 @@ public partial class MainWindow
                 }
                 plannerStats = SubRoutes.BuildStats(plannerRank, plannerParts, g.Ranks, g.Parts);
                 ImGui.Spacing();
-                if (plannerStats is { } st)
-                    Runs(("Surveillance ", Dim), (PlannerN(st.Surveillance), null), ("  ·  Retrieval ", Dim), (PlannerN(st.Retrieval), null),
-                        ("  ·  Speed ", Dim), (PlannerN(st.Speed), null), ("  ·  Range ", Dim), (PlannerN(st.Range), null), ("  ·  Favor ", Dim), (PlannerN(st.Favor), null));
-                else Colored(Amber, "This rank or one of these parts isn't in the game data.");
+                // The five stats as small boxes, the number over its name, as the app's.
+                var statsNow = plannerStats;
+                using (var boxes = ImRaii.Table("##plannerStats", 5, ImGuiTableFlags.BordersOuter | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingFixedSame))
+                {
+                    if (boxes)
+                    {
+                        ImGui.TableNextRow();
+                        foreach (var (label, value) in new[] { ("Surveillance", statsNow?.Surveillance), ("Retrieval", statsNow?.Retrieval), ("Speed", statsNow?.Speed), ("Range", statsNow?.Range), ("Favor", statsNow?.Favor) })
+                        {
+                            ImGui.TableNextColumn();
+                            Ui.Text(value is double v ? PlannerN(v) : "—");
+                            Colored(Dim, label);
+                        }
+                    }
+                }
+                if (plannerStats == null) Colored(Amber, "This rank or one of these parts isn't in the game data.");
                 PartRankNote(g, plannerRank, plannerParts);
                 if (plannerStats != null)
                 {
@@ -390,7 +402,7 @@ public partial class MainWindow
                 }
 
                 ImGui.TableNextColumn();
-                Heading($"Route ({plannerRoute.Count} of 5 sectors)");
+                HeadingRuns(("Route", null), ($"   {plannerRoute.Count} of 5 sectors", Dim));
                 ImGui.SetNextItemWidth(220 * scale);
                 var mapName = g.Maps.FirstOrDefault(m => m.Id == plannerMap).Name ?? "";
                 using (var combo = ImRaii.Combo("Map##plannerMap", mapName))
@@ -402,6 +414,7 @@ public partial class MainWindow
                 var onMap = g.Sectors.Values.Where(s => s.Map == plannerMap && !plannerRoute.Contains(s.Id)).OrderBy(s => s.Id).ToList();
                 if (!onMap.Any(s => s.Id == plannerAdding)) plannerAdding = onMap.FirstOrDefault()?.Id ?? 0;
                 string SectorLabel(SubSector s) => $"{s.Location}: {s.Name} (rank {s.RankReq}){(data.Find(s.Id) == null ? ", no loot data yet" : "")}";
+                FieldLabel("Add a sector");
                 using (ImRaii.Disabled(plannerRoute.Count >= 5 || onMap.Count == 0))
                 {
                     ImGui.SetNextItemWidth(300 * scale);
@@ -426,16 +439,20 @@ public partial class MainWindow
                     if (ImGui.SmallButton($"×##plannerRemove{id}")) { plannerRoute.RemoveAt(i); break; }
                     Hover("Remove");
                 }
-                if (plannerRoute.Count > 0 && ImGui.SmallButton("Clear route##plannerClearRoute")) plannerRoute.Clear();
-                if (plannerRoute.Count > 1) ImGui.SameLine();
-                if (plannerRoute.Count > 1 && plannerStats is { } speedFrom && ImGui.Button("Best order##plannerBest"))
+                // Best order, then Clear route, as the app's.
+                if (plannerRoute.Count > 1 && plannerStats is { } speedFrom)
                 {
-                    var sectors = plannerRoute.Select(id => g.Sectors.GetValueOrDefault(id)).OfType<SubSector>().ToList();
-                    var best = SubCalculator.BestOrder(sectors, SubRoutes.StartFor(sectors[0].Id, g.Starts), speedFrom.Speed, speedFrom.Range);
-                    plannerRoute.Clear();
-                    plannerRoute.AddRange(best.Select(s => s.Id));
+                    if (ImGui.Button("Best order##plannerBest"))
+                    {
+                        var sectors = plannerRoute.Select(id => g.Sectors.GetValueOrDefault(id)).OfType<SubSector>().ToList();
+                        var best = SubCalculator.BestOrder(sectors, SubRoutes.StartFor(sectors[0].Id, g.Starts), speedFrom.Speed, speedFrom.Range);
+                        plannerRoute.Clear();
+                        plannerRoute.AddRange(best.Select(s => s.Id));
+                    }
+                    Hover("Put the sectors in the fastest order this sub's range allows.");
+                    ImGui.SameLine();
                 }
-                if (plannerRoute.Count > 1) Hover("Put the sectors in the fastest order this sub's range allows");
+                if (plannerRoute.Count > 0 && ImGui.SmallButton("Clear route##plannerClearRoute")) plannerRoute.Clear();
                 var tooHigh = plannerRoute.Select(id => g.Sectors.GetValueOrDefault(id)).OfType<SubSector>().Where(s => s.RankReq > plannerRank).ToList();
                 if (tooHigh.Count > 0) Colored(Amber, $"Rank {plannerRank} can't go to {string.Join(", ", tooHigh.Select(s => s.Location))} yet.");
             }
@@ -701,7 +718,7 @@ public partial class MainWindow
         ImGui.Spacing();
         var updated = data.About.XivstatsUpdated is DateTime u ? $" (updated {u.ToLocalTime().ToString("d", CultureInfo.CurrentCulture)})" : "";
         using (ImRaii.PushColor(ImGuiCol.Text, Dim))
-            Ui.Wrapped($"Loot and breakpoints: XIVStats{updated}, checked against Pepper's FFXIV Ship Guide. Range, voyage time and wear as Submarine Tracker " +
+            Ui.Wrapped($"Loot and breakpoints: XIVStats{updated}{PepperCheck(data)}. Range, voyage time and wear as Submarine Tracker " +
                        "works them out. Expected loot counts a breakpoint only when both sources agree it's met. Bonus experience as Pepper's guide gives it.");
     }
 }

@@ -48,6 +48,7 @@ public partial class MainWindow
     private string? cmpError; // the last working out's failure, shown instead of an old answer
     private bool cmpPricedAtMarket; // the table's gil heading: market or vendor prices
     private string? cmpPricedPlace; // and where, for market prices (as the app)
+    private bool cmpTableWorking; // a new answer is being worked out (a missing column then shows "…", not "Not in the game data")
     private string cmpWorkKey = "";
 
     private static readonly (string Key, string Label, bool Gil, string? Hover, int Digits)[] CmpVoyageRows =
@@ -100,7 +101,6 @@ public partial class MainWindow
 
         // 1. The builds.
         HeadingRuns(("Builds", null), ($"   {cmpBuilds.Count} of {SubCompare.MaxBuilds}", Dim));
-        if (cmpBuilds.Count > 0) { ImGui.SameLine(0, 12 * scale); if (ImGui.SmallButton("Remove all builds##cmpRemoveAll")) { cmpBuilds.Clear(); cmpEditing = null; } }
         if (!full)
         {
             SubPicker("cmp", null, s =>
@@ -127,6 +127,8 @@ public partial class MainWindow
         }
         ImGui.SameLine();
         Colored(Dim, full ? "Take one out to add another." : "or use Add to compare on the Build Finder or Voyage Planner.");
+        // At the end of the row, as the app's.
+        if (cmpBuilds.Count > 0) { ImGui.SameLine(0, 12 * scale); if (ImGui.SmallButton("Remove all builds##cmpRemoveAll")) { cmpBuilds.Clear(); cmpEditing = null; } }
 
         // 2. The route.
         ImGui.Spacing();
@@ -202,8 +204,7 @@ public partial class MainWindow
             FieldLabel("Sectors explored by");
             if (FcPicker("cmp", fcs, cmpFc) is { } picked) cmpFc = picked;
             var fc = cmpFc == null ? null : fcs.FirstOrDefault(f => f.FcId == cmpFc);
-            ImGui.SameLine();
-            Colored(Dim, fc?.ReadAt is double at ? $"read at the workshop {RfWhen(at)}" : "not read yet: every sector is allowed");
+            RfReadNote(fc);
             Colored(Dim, "Must go to:");
             foreach (var s in onMap)
             {
@@ -259,12 +260,14 @@ public partial class MainWindow
         HeadingRuns(("Side by side", null), ("   green: the best of these builds", Dim));
         if (cmpBuilds.Count == 0) { Ui.Wrapped("Add a build to start: one of your subs, one typed in, or Add to compare on the Build Finder or Voyage Planner."); return; }
         Working(working, "Working out the comparison…");
-        if (!working) WorkError(cmpError, "the comparison");
+        if (!working) WorkError(cmpError, "Couldn't work out the comparison");
         if (cmpMarketError != null) Colored(Amber, $"Universalis: {cmpMarketError} Vendor prices are shown.");
+        else if (cmpMarket?.Stale is { } stale) Colored(Amber, $"Some prices are from {stale.Since.ToLocalTime():t}: {stale.Problem}"); // as the Voyage Planner's
         // Only an answer for these builds in this mode.
         var result = cmpResult is { } r0 && r0.Mode == mode && r0.Columns.Count == cmpBuilds.Count ? r0 : null;
         cmpPricedAtMarket = cmpMarket != null;
         cmpPricedPlace = cmpPlace;
+        cmpTableWorking = working;
         using (WorkingDim(working)) CmpTable(g, result, mode);
         ImGui.Spacing();
         using (ImRaii.PushColor(ImGuiCol.Text, Dim))
@@ -396,7 +399,7 @@ public partial class MainWindow
         for (var i = 0; i < n; i++)
         {
             ImGui.TableNextColumn();
-            if (result?.Columns[i] is not { } c) { Colored(Dim, "…"); continue; }
+            if (result?.Columns[i] is not { } c) { Colored(Dim, result != null && !cmpTableWorking ? "Not in the game data" : "…"); continue; }
             if (mode == "best")
                 for (var j = 0; j < c.Route.Count; j++)
                 {

@@ -96,7 +96,6 @@ public partial class MainWindow
             }
         }, c => c.Character, Locked: true),
         new("world", "World", c => Ui.Text(c.World), c => c.World, Hidden: true),
-        new("account", "Account", c => Ui.Text(c.Account.Length > 0 ? c.Account : "—"), c => c.Account, Hidden: true),
         new("fc", "FC", c =>
         {
             if (c.FcName == null) Colored(Dim, "—"); else Tinted(Palette.Fc, c.FcName);
@@ -173,8 +172,12 @@ public partial class MainWindow
         if (roster == null) return;
         if (ImGui.Button("Change order##roster")) rosterOrderDraft = FleetOrder.Roster(roster, c => c.SortIndex, c => c.Character).ToList();
         Hover("Move characters up or down in the Character Roster order (used everywhere" + (WithApp ? ", in the game and the app)." : ")."));
+        if (roster.Count == 0) { Ui.Text("No rows found."); return; }
         var shownRoster = roster.Where(c => Matches(rosterFilter, c.Character, c.World, c.Account, c.FcName)).ToList();
-        if (shownRoster.Count == 0 && roster.Count > 0) { Ui.Text("Nothing matches."); return; }
+        if (shownRoster.Count == 0) { Ui.Text("Nothing matches."); return; }
+        // The notes above the table, as the app's.
+        NoLabelNote(characters: roster.Count(c => c.Account.Length == 0));
+        SkipsNote(reader.PcNotesRead.Data);
         RosterTable.Draw(shownRoster);
     }
 
@@ -192,7 +195,6 @@ public partial class MainWindow
             if (x.R.Account.Length > 0) Hover($"Account: {x.R.Account}");
         }, x => x.R.Owner),
         new("retainer", "Retainer", x => Ui.Text(x.R.Name), x => x.R.Name, Locked: true),
-        new("account", "Account", x => Ui.Text(x.R.Account.Length > 0 ? x.R.Account : "—"), x => x.R.Account, Hidden: true),
         // The class in its role's colour, the level softer.
         new("job", "Class/Level", x =>
         {
@@ -391,18 +393,18 @@ public partial class MainWindow
         new("autoretainer", "AutoRetainer", p =>
         {
             YesNoCell(p.AutoRetainer, Amber);
-            Hover("AutoRetainer running (needed: nothing syncs without it)");
+            Hover("AutoRetainer running (needed: nothing syncs without it).");
         }, p => YesNo(p.AutoRetainer)),
         new("allagan", "Allagan Tools", p =>
         {
             YesNoCell(p.AllaganTools, Amber);
-            Hover("Allagan Tools running (bags, retainers' items, FC chests and listings)");
+            Hover("Allagan Tools running (bags, retainers' items, FC chests and listings).");
         }, p => YesNo(p.AllaganTools)),
-        new("fctracker", "FC Tracker", p => { YesNoCell(p.FcTracker, Dim); Hover("FC Tracker running in that game (optional: Free Company house details)"); },
+        new("fctracker", "FC Tracker", p => { YesNoCell(p.FcTracker, Dim); Hover("FC Tracker running in that game (optional: Free Company house details)."); },
             p => YesNo(p.FcTracker)),
-        new("subtracker", "Submarine Tracker", p => { YesNoCell(p.SubmarineTracker, Dim); Hover("Submarine Tracker running in that game (loot per voyage; only needed with subs)"); },
+        new("subtracker", "Submarine Tracker", p => { YesNoCell(p.SubmarineTracker, Dim); Hover("Submarine Tracker running in that game (loot per voyage; only needed with subs)."); },
             p => YesNo(p.SubmarineTracker)),
-        new("ventures", "Venture Log", p => { YesNoCell(p.VentureLog, Dim); Hover("AutoRetainer's venture statistics found: what each retainer's ventures brought back (only with retainers)"); },
+        new("ventures", "Venture Log", p => { YesNoCell(p.VentureLog, Dim); Hover("AutoRetainer's venture statistics files found: what each retainer's ventures brought back, for venture income (only with retainers)."); },
             p => YesNo(p.VentureLog)),
         new("problems", "Could not see", p =>
         {
@@ -464,25 +466,35 @@ public partial class MainWindow
             Ui.Wrapped(text);
     }
 
+    // Games (the PCs page) or characters (the Character Roster) with no account label, as the app's note.
+    private void NoLabelNote(int games = 0, int characters = 0)
+    {
+        if (games == 0 && characters == 0) return;
+        var what = games > 0 ? $"{games} game{(games == 1 ? " has" : "s have")} no account label" : $"{characters} character{(characters == 1 ? " has" : "s have")} no account label";
+        var which = games > 0 ? (games == 1 ? "it syncs" : "they sync") : (characters == 1 ? "it is on" : "they are on");
+        AmberWrapped($"{what}, so Fleet Companion can't tell which account {which} or spot two games syncing the same character. In each game's Fleet Companion " +
+                     "plugin settings, fill in Account Label, for example with the account's name.");
+    }
+
+    // Characters no game syncs, as the app's note (the PCs page and the Character Roster).
+    private void SkipsNote(PcNotes.Notes? notes)
+    {
+        if (notes is not { Skips.Count: > 0 } n) return;
+        var one = n.Skips.Count == 1;
+        AmberWrapped($"{(one ? "1 character isn't" : $"{n.Skips.Count} characters aren't")} synced by any game: " +
+                     string.Join("; ", n.Skips.Select(c => $"{c.Name} ({c.World}, last logged in on {(c.Label.Length > 0 ? c.Label : "(no label)")} on {c.Pc})")) +
+                     $". Only the game a character last logged in on syncs it, and {(one ? "that game is" : "those games are")} syncing without " +
+                     $"{(one ? "it" : "them")}, usually because its AutoRetainer no longer has {(one ? "it" : "them")}. Log in as {(one ? "it" : "each")} " +
+                     $"once on the game that should sync {(one ? "it" : "them")}.");
+    }
+
     // The notes above the PCs table, as the app's: games with no account label, characters no game syncs, the database
     // moved here (and which games haven't switched over), and games whose plugin is too old.
     private void PcsNotes(List<PcRow> pcs, PcNotes.Notes? notes)
     {
         var now = DateTime.Now;
-        var noLabel = pcs.Count(p => p.Account.Length == 0);
-        if (noLabel > 0)
-            AmberWrapped($"{noLabel} game{(noLabel == 1 ? " has" : "s have")} no account label, so Fleet Companion can't tell which account " +
-                         $"{(noLabel == 1 ? "it syncs" : "they sync")} or spot two games syncing the same character. In each game's Fleet Companion " +
-                         "plugin settings, fill in Account Label, for example with the account's name.");
-        if (notes is { Skips.Count: > 0 } n)
-        {
-            var one = n.Skips.Count == 1;
-            AmberWrapped($"{(one ? "1 character isn't" : $"{n.Skips.Count} characters aren't")} synced by any game: " +
-                         string.Join("; ", n.Skips.Select(c => $"{c.Name} ({c.World}, last logged in on {(c.Label.Length > 0 ? c.Label : "(no label)")} on {c.Pc})")) +
-                         $". Only the game a character last logged in on syncs it, and {(one ? "that game is" : "those games are")} syncing without " +
-                         $"{(one ? "it" : "them")}, usually because its AutoRetainer no longer has {(one ? "it" : "them")}. Log in as {(one ? "it" : "each")} " +
-                         $"once on the game that should sync {(one ? "it" : "them")}.");
-        }
+        NoLabelNote(games: pcs.Count(p => p.Account.Length == 0));
+        SkipsNote(notes);
         if (notes?.Moved is { } moved)
         {
             if (moved.Waiting.Count > 0)
@@ -557,7 +569,6 @@ public partial class MainWindow
             TrendButton("fc", f.FcId.ToString(System.Globalization.CultureInfo.InvariantCulture), f.Name.Length > 0 ? f.Name : "Free Company");
         }, f => f.Name, Locked: true),
         new("leader", "Leader", f => Ui.Text(f.Leader ?? "—"), f => f.Leader ?? "", f => f.Leader == null),
-        new("account", "Account", f => Ui.Text(f.Account.Length > 0 ? f.Account : "—"), f => f.Account, Hidden: true),
         new("points", "FC points", f => RightNumber(f.Points, Palette.FcPoints), f => f.Points ?? 0, f => f.Points == null),
         new("members", "Members", f => RightNumber(f.Members), f => f.Members ?? 0, f => f.Members == null),
         new("house", "House", f =>

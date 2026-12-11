@@ -96,7 +96,7 @@ public partial class MainWindow
     private void WorkError(string? error, string what)
     {
         if (error == null) return;
-        using (ImRaii.PushColor(ImGuiCol.Text, Red)) Ui.Wrapped($"Couldn't work out {what}: {error}");
+        using (ImRaii.PushColor(ImGuiCol.Text, Red)) Ui.Wrapped($"{what}: {error}");
     }
 
     // What a background working out's failure says: the innermost error's message.
@@ -263,7 +263,7 @@ public partial class MainWindow
         // 3. The builds.
         HeadingRuns(("Builds that get it", null));
         Working(working, "Working out the builds…");
-        if (!working) WorkError(finderError, "the builds");
+        if (!working) WorkError(finderError, "Couldn't work out the builds");
         if (result == null) { FinderFoot(); return; }
         using var dim = WorkingDim(working);
         FinderNeeds(result);
@@ -591,11 +591,14 @@ public partial class MainWindow
             byRank, rows.Take(FinderShown).ToList(), all.Count);
     }
 
+    // ", checked against Pepper's FFXIV Ship Guide" when the data has Pepper's sheet (as the app's feet).
+    private static string PepperCheck(SubCalculatorData.Data data) => data.About.PepperFetched != null ? ", checked against Pepper's FFXIV Ship Guide" : "";
+
     private void FinderFoot()
     {
         ImGui.Spacing();
         using (ImRaii.PushColor(ImGuiCol.Text, Dim))
-            Ui.Wrapped("Breakpoints: XIVStats, checked against Pepper's FFXIV Ship Guide. Every rank and part combination (10,000 builds a rank) is checked. " +
+            Ui.Wrapped($"Breakpoints: XIVStats{PepperCheck(SubCalculatorData.Current())}. Every rank and part combination (10,000 builds a rank) is checked. " +
                        "Parts you own: fitted on a sub, or spare in a bag, a retainer or the FC chest.");
     }
 

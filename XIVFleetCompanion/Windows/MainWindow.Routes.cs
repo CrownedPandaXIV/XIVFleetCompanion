@@ -205,12 +205,15 @@ public partial class MainWindow
         new("targetGil", "Target gil/day", s => GilDayCell(s.TargetGilDay, NoTargetGil), s => s.TargetGilDay ?? double.MinValue, s => s.TargetGilDay == null),
         new("gain", "Gil/day gain", s =>
         {
-            if (s.Gain is double g) TableCells.Right((g >= 0 ? "+" : "−") + Gil(Math.Abs(g)), g > 0 ? Green : g < 0 ? Red : Palette.Gil);
+            if (s.Gain is double g) TableCells.Right((g > 0 ? "+" : g < 0 ? "−" : "") + Gil(Math.Abs(g)), g > 0 ? Green : g < 0 ? Red : Palette.Gil);
             else { Colored(Dim, "—"); Hover("Its current route isn't in Fight Club, so the gain can't be worked out: it should still switch."); }
         }, s => s.Gain ?? double.MinValue, s => s.Gain == null),
         new("planner", "Voyage Planner", s => { if (Ui.SmallButton($"Open in Voyage Planner##planner{s.Cid}{s.SubName}")) OpenInPlanner(s.Cid, s.SubName); Hover("Open this sub's build and route in Sub Calculator → Voyage Planner."); }, New: true),
-    })
+    }, s => AccountOf(s.Cid), "subs")
         .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world");
+
+    // A character's account label, for Group by account (as the app's).
+    private string AccountOf(long cid) => reader.Subs.Data?.FirstOrDefault(x => x.Cid == cid)?.Account ?? "";
 
     // A character's name and world, for the Route Optimization page (from the Parts read's characters).
     private (string Name, string World) CharacterOf(long cid)
@@ -230,6 +233,9 @@ public partial class MainWindow
     {
         reader.ReadIfDue();
         RefreshButton();
+        // The table's controls at the top, as the app's.
+        ImGui.SameLine();
+        RoutesTable.DrawControls();
         FilterBox(ref routesFilter, "routes");
         ReadLine(reader.Routes, FleetReader.PartsEvery);
         if (reader.Routes.Data == null) return;
@@ -241,7 +247,6 @@ public partial class MainWindow
                      "a sub on a route Fight Club doesn't list has no gain worked out but should still switch.");
         var rows = subs.Where(s => Matches(routesFilter, CharacterOf(s.Cid).Name, CharacterOf(s.Cid).World, s.SubName, s.CurrentRoute, s.TargetRoute)).ToList();
         if (rows.Count == 0) { if (subs.Count > 0) Ui.Text("Nothing matches."); return; }
-        RoutesTable.DrawControls();
         RoutesTable.Draw(rows);
     }
 }

@@ -16,6 +16,8 @@ namespace XIVFleetCompanion.Windows;
 public partial class MainWindow
 {
     private ShoppingResult? shoppingList;
+    // Why the list couldn't be worked out again (the last one stays on screen, as the app's).
+    private string? shoppingError;
     private object? shoppingKey;
     private volatile bool shoppingWorking;
     private FleetTable<ShopRow>? shopPartsTable, shopPartsPricedTable, shopBuyTable;
@@ -60,6 +62,7 @@ public partial class MainWindow
                 var needs = longest == 0 || parts.Inputs == null || routes == null
                     ? parts.Needs
                     : PartsPlanner.Plan(parts.Inputs, SubRoutes.Upcoming(routes.Subs, now, longest));
+                shoppingError = null;
                 shoppingList = ShoppingMath.Make(needs, now, days, shop.Progress, game, shop.Held, buy,
                     shop.LivePrices ? new ShoppingUniversalis(universalis) : null, shop.Worlds, shop.Exclude, scope);
                 // The ticks checked against the list are saved back, as the app does, so old ticks don't count later.
@@ -71,7 +74,9 @@ public partial class MainWindow
             }
             catch (Exception ex)
             {
-                shoppingList = new ShoppingResult { Error = $"Could not work out the shopping list: {ex.Message}" };
+                // A list worked out before stays on screen, as the app's.
+                if (shoppingList is { Error: null }) shoppingError = ex.Message;
+                else shoppingList = new ShoppingResult { Error = $"Failed to load the shopping list: {ex.Message}" };
             }
             finally
             {
@@ -398,6 +403,9 @@ public partial class MainWindow
             ImGui.SameLine(0, ImGui.CalcTextSize("    ").X);
             Colored(Dim, list.Market.Enabled ? "Updating (asking Universalis)..." : "Updating...");
         }
+        if (shoppingError != null)
+            using (ImRaii.PushColor(ImGuiCol.Text, Amber))
+                Ui.Wrapped($"Could not update the shopping list: {shoppingError}. Showing the last one.");
         if (list.Market.Enabled) ShoppingMarketNote(list);
         Note("Held counts every character's bags, saddlebags and crystals, their retainers, and the Free Company chests, as of each character's last sync.");
         var noRecipe = list.Parts.Where(p => p.NoRecipe).ToList();

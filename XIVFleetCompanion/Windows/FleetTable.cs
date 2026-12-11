@@ -192,9 +192,7 @@ public sealed class FleetTable<T>
             if (Ui.Checkbox($"Group by account##{id}", ref group)) GroupByAccount = group;
             ImGui.SameLine();
         }
-        if (ImGui.Button($"Columns##{id}")) ImGui.OpenPopup($"columns##{id}");
-        var popupOpen = ImGui.IsPopupOpen($"columns##{id}");
-        DrawColumnsPopup();
+        var popupOpen = ColumnsButton();
         if (!popupOpen && ExtrasFailed() != null)
         {
             ImGui.SameLine();
@@ -202,6 +200,16 @@ public sealed class FleetTable<T>
         }
         ImGui.SameLine();
         TableExportUi.Button(id, drawnUnder, Export);
+    }
+
+    /// <summary>Only the Columns button and its list (for a page that draws the rows itself, as Where Is It?'s tables).
+    /// Returns whether the list is open.</summary>
+    public bool ColumnsButton()
+    {
+        if (ImGui.Button($"Columns##{id}")) ImGui.OpenPopup($"columns##{id}");
+        var popupOpen = ImGui.IsPopupOpen($"columns##{id}");
+        DrawColumnsPopup();
+        return popupOpen;
     }
 
     /// <summary>The table as text, as shown: its headings, then every row in the order shown (an account's band as

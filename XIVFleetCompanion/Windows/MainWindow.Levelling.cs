@@ -94,7 +94,8 @@ public partial class MainWindow
         // The Free Company picker and whether it has been read.
         void FcLine()
         {
-            FieldLabel("Sectors explored by");
+            // Every sub: the Free Company whose subs are planned (and whose sectors they go through), as the app's.
+            FieldLabel(lvEveryFc ? "Free Company" : "Sectors explored by");
             // A new Free Company (only A and B discovered) is a choice for one sub; every sub has to be in a real one.
             if (FcPicker("lv", fcs, lvEveryFc && lvFc == LvNewFc ? null : lvFc, lvEveryFc ? null : (LvNewFc, "A new Free Company", "nothing explored yet: only A and B discovered")) is { } picked) lvFc = picked;
             var f0 = LvFcRead(fcs);
@@ -264,7 +265,7 @@ public partial class MainWindow
             Choices();
             if (lvRank >= g.MaxRank) { Ui.Wrapped("This sub is at the top rank."); return; }
             Working(working, "Working out the plan…");
-            if (!working) WorkError(lvError, "the plan");
+            if (!working) WorkError(lvError, "Couldn't work out the plan");
             if (result?.Plans.FirstOrDefault() is not { } one) return;
             using var dim = WorkingDim(working);
             var plan = one.Plan;
@@ -283,7 +284,7 @@ public partial class MainWindow
             Choices();
             if (fcSubs.Count == 0) { Ui.Wrapped("No subs in this Free Company."); return; }
             Working(working, "Working out the plans…");
-            if (!working) WorkError(lvError, "the plans");
+            if (!working) WorkError(lvError, "Couldn't work out the plans");
             using var dim = WorkingDim(working);
             lvFleetCtx = (g, result);
             LvFleetTable.DrawControls();
@@ -324,8 +325,8 @@ public partial class MainWindow
                 Colored(Dim, $"{plan.Stages.Count} stage{(plan.Stages.Count == 1 ? "" : "s")}{(plan.Swaps.Count > 0 ? $", {plan.Swaps.Count} part swap{(plan.Swaps.Count == 1 ? "" : "s")}" : "")}");
                 ImGui.TableNextColumn();
                 BoxTitle("Time", $"about {LvDays(plan.Hours)}", null);
-                Colored(Dim, $"rank {sub.Target} around {LvDate(start.AddHours(plan.Hours))}");
-                if (plan.Swaps.Count > 0) Colored(Dim, $"{LvDays(plan.KeepHours - plan.Hours)} sooner than keeping the build");
+                using (ImRaii.PushColor(ImGuiCol.Text, Dim))
+                    Ui.Wrapped($"rank {sub.Target} around {LvDate(start.AddHours(plan.Hours))}{(plan.Swaps.Count > 0 ? $"; {LvDays(plan.KeepHours - plan.Hours)} sooner than keeping the build" : "")}");
                 ImGui.TableNextColumn();
                 BoxTitle("Ceruleum · kits", $"{PlannerN(plan.Tanks)} · {PlannerN(plan.Kits)}", null);
                 Colored(Dim, "tanks · repair kits on the way");
