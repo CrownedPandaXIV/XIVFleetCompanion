@@ -218,6 +218,19 @@ namespace XIVFleetCompanion
             await cmd.ExecuteNonQueryAsync();
         }
 
+        // The Shopping List's choices, shared by every PC and the app (as its ipc/shopping.js).
+        public const string ShoppingVendorsKey = "shopping_buy_from_vendors";
+        public const string ShoppingHeldKey = "shopping_show_held";
+        public const string ShoppingScopeKey = "shopping_price_scope";
+
+        /// <summary>The Shopping List's choices: Buy from vendors where they sell it, Show items already held in full, and Prices from.</summary>
+        public static async Task SaveShoppingChoices(DbConnection conn, ShoppingChoices choices)
+        {
+            await SaveSetting(conn, ShoppingVendorsKey, choices.BuyFromVendors ? "true" : "false");
+            await SaveSetting(conn, ShoppingHeldKey, choices.ShowHeld ? "true" : "false");
+            await SaveSetting(conn, ShoppingScopeKey, choices.PriceScope ?? "");
+        }
+
         /// <summary>Live Market Prices: whether to ask Universalis for prices.</summary>
         public static Task SaveLivePrices(DbConnection conn, bool on) => SaveSetting(conn, "universalis_enabled", on ? "true" : "false");
 

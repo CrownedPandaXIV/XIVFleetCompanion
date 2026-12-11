@@ -57,8 +57,8 @@ public partial class MainWindow
             if (c.Warn) Colored(Amber, line); else Ui.Text(line);
             if (ImGui.BeginTable("##connectionsByPc", 5, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg))
             {
-                foreach (var h in new[] { "PC", "App", "Plugins", "Other", "Total" }) ImGui.TableSetupColumn(h);
-                ImGui.TableHeadersRow();
+                foreach (var h in new[] { "PC", "App", "Plugins", "Other", "Total" }) Ui.SetupColumn(h);
+                Ui.HeadersRow();
                 foreach (var pc in c.Pcs)
                 {
                     ImGui.TableNextRow();

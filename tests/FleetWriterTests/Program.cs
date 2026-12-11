@@ -324,12 +324,13 @@ internal static partial class Program
     // retainers and how many characters are on each world.
     private static async Task ShoppingReadFromTheDatabase(NpgsqlConnection conn)
     {
-        await Exec(conn, @"DROP TABLE IF EXISTS fleet_shopping_held_view, fleet_shopping_progress_view, fleet_market_settings_view, fleet_retainers_view, fleet_parts_characters_view;
+        await Exec(conn, @"DROP TABLE IF EXISTS fleet_shopping_held_view, fleet_shopping_progress_view, fleet_shopping_choices_view, fleet_market_settings_view, fleet_retainers_view, fleet_parts_characters_view;
             CREATE TABLE fleet_shopping_held_view (item_id int, who text, place text, qty bigint);
             INSERT INTO fleet_shopping_held_view VALUES (31001, 'Char1 (Maduin)', 'Bags', 20), (31001, 'Company 7', 'FC chest', 999), (2, 'Char1 (Maduin)', 'Crystals', 5);
             CREATE TABLE fleet_shopping_progress_view (progress text);
             INSERT INTO fleet_shopping_progress_view VALUES ('{""24348"":{""made"":1,""outOf"":2}}');
             CREATE TABLE fleet_market_settings_view (stale_days int, live_prices boolean);
+            CREATE TABLE fleet_shopping_choices_view (choice text, value text);
             INSERT INTO fleet_market_settings_view VALUES (7, false);
             CREATE TABLE fleet_retainers_view (retainer_name text, world text);
             INSERT INTO fleet_retainers_view VALUES ('Amy', 'Maduin'), ('', 'Golem');
@@ -337,14 +338,16 @@ internal static partial class Program
             INSERT INTO fleet_parts_characters_view VALUES ('Maduin'), ('Maduin'), ('Golem'), (NULL), ('');");
         var off = await FleetReader.ReadShopping(conn);
         Check(off.Held.Count == 3 && off.Held[0] == new HeldRow(2, "Char1 (Maduin)", "Crystals", 5) && off.Held.Sum(h => h.Qty) == 1024
-              && off.Progress == "{\"24348\":{\"made\":1,\"outOf\":2}}" && !off.LivePrices && off.Exclude.Count == 0 && off.Worlds.Count == 0,
-            "shopping: reads what's held where and the ticks; with Live Market Prices off, not the retainers or worlds");
-        await Exec(conn, "UPDATE fleet_market_settings_view SET live_prices = true; DELETE FROM fleet_shopping_progress_view");
+              && off.Progress == "{\"24348\":{\"made\":1,\"outOf\":2}}" && !off.LivePrices && off.Exclude.Count == 0 && off.Worlds.Count == 0 && off.Choices == null,
+            "shopping: reads what's held where and the ticks; with Live Market Prices off, not the retainers or worlds; no choices set yet");
+        await Exec(conn, @"UPDATE fleet_market_settings_view SET live_prices = true; DELETE FROM fleet_shopping_progress_view;
+            INSERT INTO fleet_shopping_choices_view VALUES ('shopping_buy_from_vendors', 'true'), ('shopping_show_held', 'false'), ('shopping_price_scope', 'world:Maduin')");
         var on = await FleetReader.ReadShopping(conn);
         Check(on.LivePrices && on.Progress == null && on.Exclude.SetEquals(new[] { Universalis.RetainerKey("Amy", "Maduin") })
               && on.Worlds.OrderBy(w => w.World).SequenceEqual(new[] { ("Golem", 1), ("Maduin", 2) }),
             "shopping: with Live Market Prices on, the fleet's own retainers (not unnamed ones) and the characters on each world");
-        await Exec(conn, "DROP TABLE fleet_shopping_held_view, fleet_shopping_progress_view, fleet_market_settings_view, fleet_retainers_view, fleet_parts_characters_view");
+        Check(on.Choices == new ShoppingChoices(true, false, "world:Maduin"), "shopping: the shared choices (Buy from vendors, Show held items, the price scope)");
+        await Exec(conn, "DROP TABLE fleet_shopping_held_view, fleet_shopping_progress_view, fleet_shopping_choices_view, fleet_market_settings_view, fleet_retainers_view, fleet_parts_characters_view");
     }
 
     // The Trends page: a made-up recorded history (in a schema of its own, with the app's tables) read with the plugin's

@@ -96,10 +96,13 @@ public partial class MainWindow : Window, IDisposable
     public override void PreDraw()
     {
         themeColors = Theme.Push(plugin.Configuration.Theme);
+        // A thin edge round boxes, buttons and checkboxes, as the app's: an empty checkbox stays visible on any row.
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
         // Headings and box titles in the look's colours (they're drawn by static helpers).
         var palette = Palette;
         headingColor = palette.Heading;
         Ui.LinkColor = Theme.Link(plugin.Configuration.Theme);
+        Ui.SoftColor = Palette.Dim;
         softColor = palette.Dim;
     }
     private static Vector4? headingColor;
@@ -108,6 +111,7 @@ public partial class MainWindow : Window, IDisposable
     {
         Theme.Pop(themeColors);
         themeColors = 0;
+        ImGui.PopStyleVar();
     }
 
     private StatusColors Palette => Theme.Status(plugin.Configuration.Theme, plugin.Configuration.ColourBlindStatus);
@@ -554,9 +558,12 @@ public partial class MainWindow : Window, IDisposable
     internal static void Heading(string text)
     {
         ImGui.Spacing();
-        Tinted(headingColor, text);
+        ImGui.Spacing();
+        using (Plugin.HeadingFont?.Push())
+            Tinted(headingColor, text);
         TableExportUi.Heading = text;
     }
+
 
     // "Label: 1,234 gil" with the amount in gil's gold (plain in a look without one).
     private void GilLine(string label, double gil, string after = "")
@@ -587,16 +594,15 @@ public partial class MainWindow : Window, IDisposable
     private static void SummaryCards(string id, params (string Label, (string, Vector4?)[] Value, (string, Vector4?)[]? Note)[] cards)
     {
         ImGui.Spacing();
-        using (var table = ImRaii.Table(id, cards.Length, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.PadOuterX))
+        using (var table = ImRaii.Table(id, cards.Length, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.PadOuterX))
         {
             if (table)
                 foreach (var (label, value, note) in cards)
                 {
                     ImGui.TableNextColumn();
                     Colored(softColor, label);
-                    ImGui.SetWindowFontScale(1.35f);
-                    Runs(value);
-                    ImGui.SetWindowFontScale(1f);
+                    using (Plugin.FigureFont?.Push())
+                        Runs(value);
                     if (note != null) Runs(note.Select(r => (r.Item1, r.Item2 ?? (Vector4?)softColor)).ToArray());
                 }
         }
@@ -733,7 +739,7 @@ public partial class MainWindow : Window, IDisposable
 
         // Subs, Retainers and Supplies side by side: the main number large, the rest beneath it, then buttons to the pages.
         ImGui.Spacing();
-        using (var boxes = Ui.Table("##summaryBoxes", (subsOn ? 2 : 0) + (retainersOn ? 1 : 0), ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.PadOuterX))
+        using (var boxes = Ui.Table("##summaryBoxes", (subsOn ? 2 : 0) + (retainersOn ? 1 : 0), ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.PadOuterX))
         {
             if (boxes)
             {
@@ -810,7 +816,7 @@ public partial class MainWindow : Window, IDisposable
         new("sub", "Sub", r => Ui.Text(r.Sub.SubName), r => r.Sub.SubName),
         new("rank", "Rank", r =>
         {
-            if (r.Sub.IsNew) { Colored(Dim, "new"); Hover("A sub not built yet: its first build"); }
+            if (r.Sub.IsNew) { TableCells.Right("new", Dim); Hover("A sub not built yet: its first build"); }
             else RightNumber(r.Sub.Rank);
         }, r => r.Sub.IsNew ? 0 : r.Sub.Rank),
         // The class, then the slot ("Shark Hull"), and where it comes from, softer.
@@ -852,12 +858,16 @@ public partial class MainWindow : Window, IDisposable
         var supplies = !subsOn ? "" :
             (s is { RepairKitThreshold: > 0 } ? $"repair kits below {N(s.RepairKitThreshold)}" : "low repair kits: off") + ", " +
             (s is { CeruleumThreshold: > 0 } ? $"ceruleum below {N(s.CeruleumThreshold)}" : "low ceruleum: off") + ", ";
-        var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+        var text = $"Warnings: {supplies}FC house not entered for {s?.HouseWarnDays ?? 7} days.";
+        var button = ImGui.CalcTextSize("Change in Settings").X + ImGui.GetStyle().FramePadding.X * 2 + ImGui.GetStyle().ItemSpacing.X;
+        // The button after the sentence, as the app's, or under it when they don't fit on one line.
+        var oneLine = ImGui.CalcTextSize(text).X + button <= ImGui.GetContentRegionAvail().X;
         using (ImRaii.PushColor(ImGuiCol.Text, Dim))
-            Ui.Wrapped($"Warnings: {supplies}FC house not entered for {s?.HouseWarnDays ?? 7} days.");
-        // The button after the sentence, or under it when the line is full.
-        ImGui.SameLine();
-        if (ImGui.GetCursorScreenPos().X + ImGui.CalcTextSize("Change in Settings").X + ImGui.GetStyle().FramePadding.X * 2 > right) ImGui.NewLine();
+        {
+            if (oneLine) { ImGui.AlignTextToFramePadding(); Ui.Text(text); }
+            else Ui.Wrapped(text);
+        }
+        if (oneLine) ImGui.SameLine();
         if (ImGui.Button("Change in Settings##summaryWarnings")) Show(Tab.Settings);
     }
 
@@ -865,9 +875,8 @@ public partial class MainWindow : Window, IDisposable
     private static void BoxTitle(string title, string figure, Vector4? color)
     {
         Colored(softColor, title);
-        ImGui.SetWindowFontScale(1.35f);
-        Tinted(color, figure);
-        ImGui.SetWindowFontScale(1f);
+        using (Plugin.FigureFont?.Push())
+            Tinted(color, figure);
     }
 
     private void SummarySubsBox(int back, long now)

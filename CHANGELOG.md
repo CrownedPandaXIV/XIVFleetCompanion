@@ -3,6 +3,18 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.21 - 2026-12-11
+
+### Changed
+- **Matched to the app's look:** section headings and the summary boxes' big figures in larger text (as the app's),
+  column titles in capitals and softer colour, the open tab in blue, checkboxes with a visible border, no lines
+  between summary boxes, and the Filter boxes with "Filter" greyed inside them.
+- **Shopping List choices are shared:** Buy from vendors, Show held items and the price scope are kept in the
+  database, so the app and every PC show the same list.
+- **Columns fit their contents:** every table measures its columns once again (saved widths are reset this once), so
+  Made's "of 2 / all made" and the Market board column are no longer cut off. Double-click a column's edge to fit it.
+- The Summary's warnings line keeps its button beside the text when there is room.
+
 ## 2.7.20 - 2026-12-11
 
 ### Added

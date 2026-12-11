@@ -1,3 +1,4 @@
+using Dalamud.Interface.ManagedFontAtlas;
 using AutoRetainerAPI;
 using Dalamud.Game.Command;
 using Dalamud.Game.Gui.Dtr;
@@ -167,6 +168,9 @@ public sealed class Plugin : IDalamudPlugin
 
         AttachInfoBar();
 
+        // The app's larger text: headings (as its page headings) and the summary boxes' big figures.
+        HeadingFont = PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddDalamudDefaultFont(Dalamud.Interface.UiBuilder.DefaultFontSizePx * 1.45f, null)));
+        FigureFont = PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddDalamudDefaultFont(Dalamud.Interface.UiBuilder.DefaultFontSizePx * 1.35f, null)));
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
         // The settings and main window buttons in the plugin installer.
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
@@ -175,9 +179,16 @@ public sealed class Plugin : IDalamudPlugin
         Log.Information($"{PluginInterface.Manifest.Name} loaded — version {VersionText}.");
     }
 
+    /// <summary>Headings' larger text, as the app's (null until the plugin has started).</summary>
+    internal static Dalamud.Interface.ManagedFontAtlas.IFontHandle? HeadingFont { get; private set; }
+    /// <summary>The summary boxes' big figures, as the app's.</summary>
+    internal static Dalamud.Interface.ManagedFontAtlas.IFontHandle? FigureFont { get; private set; }
+
     public void Dispose()
     {
         PluginInterface.UiBuilder.Draw -= WindowSystem.Draw;
+        HeadingFont?.Dispose();
+        FigureFont?.Dispose();
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
         

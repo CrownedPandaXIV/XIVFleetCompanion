@@ -35,17 +35,39 @@ public partial class MainWindow
             universalis.ListingsInAsync(scope, ids).GetAwaiter().GetResult();
     }
 
+    // The choices just made here, shown until the database has them (or 15 seconds have passed, so a change made on
+    // another PC or in the app meanwhile wins).
+    private ShoppingChoices? shoppingChoicesHere;
+    private DateTime shoppingChoicesAt;
+
+    // Buy from vendors, Show items already held in full and Prices from: shared by every PC and the app (in the
+    // database); before anyone chose, this PC's own earlier choice.
+    private ShoppingChoices ShoppingChoicesNow(ShoppingRead shop)
+    {
+        if (shoppingChoicesHere != null && (Equals(shop.Choices, shoppingChoicesHere) || DateTime.UtcNow - shoppingChoicesAt > TimeSpan.FromSeconds(15)))
+            shoppingChoicesHere = null;
+        var config = plugin.Configuration;
+        return shoppingChoicesHere ?? shop.Choices ?? new ShoppingChoices(config.ShoppingBuyFromVendors, config.ShoppingShowHeld, config.ShoppingPriceScope);
+    }
+
+    private void ChooseShopping(ShoppingChoices choices)
+    {
+        shoppingChoicesHere = choices;
+        shoppingChoicesAt = DateTime.UtcNow;
+        reader.Edit("Shopping List choices", async conn => { await FleetEdits.SaveShoppingChoices(conn, choices); return null; });
+    }
+
     // Works the list out again in the background when the parts, the routes (Look ahead), what's held or a choice changed.
     private void UpdateShopping(PartsRead parts, ShoppingRead shop)
     {
         var routes = reader.Routes.Data;
-        var config = plugin.Configuration;
-        var key = (parts, routes, shop, partsAheadDays, config.ShoppingBuyFromVendors, config.ShoppingPriceScope);
+        var choices = ShoppingChoicesNow(shop);
+        var key = (parts, routes, shop, partsAheadDays, choices.BuyFromVendors, choices.PriceScope);
         if (shoppingWorking || Equals(shoppingKey, key)) return;
         shoppingWorking = true;
         var days = partsAheadDays;
-        var buy = config.ShoppingBuyFromVendors;
-        var scope = config.ShoppingPriceScope;
+        var buy = choices.BuyFromVendors;
+        var scope = choices.PriceScope;
         var now = NowMs;
         var universalis = reader.UniversalisClient;
         Task.Run(() =>
@@ -263,11 +285,9 @@ public partial class MainWindow
     // One section: its heading, rows still short (all of them with "Show items already held in full"), and how many more are held in full.
     private void ShopSection(string title, string? note, List<ShopRow> rows, FleetTable<ShopRow> table, string? total = null, string empty = "Nothing.")
     {
-        var showHeld = plugin.Configuration.ShoppingShowHeld;
+        var showHeld = reader.Shopping.Data is { } shop && ShoppingChoicesNow(shop).ShowHeld;
         var visible = showHeld ? rows : rows.Where(r => r.Short > 0).ToList();
-        ImGui.Spacing();
-        Ui.Text(title);
-        TableExportUi.Heading = title;
+        Heading(title);
         if (total != null)
         {
             ImGui.SameLine(0, ImGui.CalcTextSize("  ").X);
@@ -283,9 +303,8 @@ public partial class MainWindow
     }
 
     // "Prices from": a world, data center or region (each world with its data center).
-    private void PriceScopeCombo(ShoppingMarketInfo market)
+    private void PriceScopeCombo(ShoppingMarketInfo market, ShoppingChoices choices)
     {
-        var config = plugin.Configuration;
         ImGui.SameLine(0, ImGui.CalcTextSize("    ").X);
         Ui.Text("Prices from");
         ImGui.SameLine();
@@ -300,10 +319,7 @@ public partial class MainWindow
                     Ui.Disabled(label);
                     foreach (var c in these)
                         if (Ui.Selectable($"  {c.Label}##{c.Value}", c.Value == market.Scope))
-                        {
-                            config.ShoppingPriceScope = c.Value;
-                            config.Save();
-                        }
+                            ChooseShopping(choices with { PriceScope = c.Value });
                 }
         }
         Hover("Where the market board prices come from: one world, a data center, or a whole region. For a data center or region, each price says which world it is on.");
@@ -342,7 +358,6 @@ public partial class MainWindow
     private void DrawShopping(PartsRead parts)
     {
         reader.ReadShoppingIfDue();
-        var config = plugin.Configuration;
         if (reader.Shopping.Error != null && reader.Shopping.Data == null)
         {
             using (ImRaii.PushColor(ImGuiCol.Text, Amber))
@@ -374,20 +389,15 @@ public partial class MainWindow
             return;
         }
 
-        var buy = config.ShoppingBuyFromVendors;
+        var choices = ShoppingChoicesNow(shop);
+        var buy = choices.BuyFromVendors;
         if (Ui.Checkbox("Buy from vendors where they sell it", ref buy))
-        {
-            config.ShoppingBuyFromVendors = buy;
-            config.Save();
-        }
+            ChooseShopping(choices with { BuyFromVendors = buy });
         ImGui.SameLine(0, ImGui.CalcTextSize("    ").X);
-        var showHeld = config.ShoppingShowHeld;
+        var showHeld = choices.ShowHeld;
         if (Ui.Checkbox("Show items already held in full", ref showHeld))
-        {
-            config.ShoppingShowHeld = showHeld;
-            config.Save();
-        }
-        if (list.Market.Enabled && list.Market.Choices is { Count: > 0 }) PriceScopeCombo(list.Market);
+            ChooseShopping(choices with { ShowHeld = showHeld });
+        if (list.Market.Enabled && list.Market.Choices is { Count: > 0 }) PriceScopeCombo(list.Market, choices);
         ImGui.SameLine(0, ImGui.CalcTextSize("    ").X);
         if (shoppingCopied && DateTime.UtcNow - shoppingCopiedAt > TimeSpan.FromSeconds(2)) shoppingCopied = false;
         if (ImGui.Button(shoppingCopied ? "Copied##shoppingCopy" : "Copy as Text##shoppingCopy"))
@@ -413,8 +423,7 @@ public partial class MainWindow
 
         var priced = list.Priced;
         ImGui.Spacing();
-        Ui.Text("Sub parts to craft");
-        TableExportUi.Heading = "Sub parts to craft";
+        Heading("Sub parts to craft");
         var partsTable = ShopPartsTable(priced);
         ImGui.SameLine(0, ImGui.CalcTextSize("  ").X);
         partsTable.DrawControls();

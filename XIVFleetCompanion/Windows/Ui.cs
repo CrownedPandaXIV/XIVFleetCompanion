@@ -86,6 +86,8 @@ internal static class Ui
 
     /// <summary>The colour of link-style buttons (set from the look each frame).</summary>
     public static Vector4 LinkColor { get; set; } = new(0.478f, 0.655f, 0.878f, 1f);
+    // The look's softer text colour, for column titles (MainWindow sets it each frame).
+    public static Vector4 SoftColor { get; set; } = new(0.6f, 0.62f, 0.66f, 1f);
 
     /// <summary>A link-style button, as the app's: blue underlined text, a hand on hover. label may end in ##id.</summary>
     public static bool LinkButton(string label)
@@ -139,14 +141,25 @@ internal static class Ui
 
     public static void SetupColumn(string label, ImGuiTableColumnFlags flags = ImGuiTableColumnFlags.None, float width = 0)
     {
+        // Shown in capitals, as the app's column titles (copied and exported as written).
         if (Capture is { } c) c.Header(label);
-        else ImGui.TableSetupColumn(label, flags, width);
+        else ImGui.TableSetupColumn(Capitals(label), flags, width);
     }
 
+    // "Still needed" -> "STILL NEEDED"; what follows "##" (the column's id) is left as it is.
+    private static string Capitals(string label)
+    {
+        var at = label.IndexOf("##", StringComparison.Ordinal);
+        return at < 0 ? label.ToUpperInvariant() : label[..at].ToUpperInvariant() + label[at..];
+    }
+
+    // Column titles in the softer colour, as the app's.
     public static void HeadersRow()
     {
         if (Capture is { } c) c.HeadersRow();
-        else ImGui.TableHeadersRow();
+        else
+            using (ImRaii.PushColor(ImGuiCol.Text, SoftColor))
+                ImGui.TableHeadersRow();
     }
 
     public static void NextRow(float minHeight = 0)

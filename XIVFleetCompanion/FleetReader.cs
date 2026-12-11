@@ -118,7 +118,14 @@ namespace XIVFleetCompanion
     /// <summary>What the Shopping List needs from the database: what's held where (fleet_shopping_held_view), the ticks
     /// (fleet_shopping_progress_view), the fleet's own retainers (their listings aren't the market), whether Live Market
     /// Prices is on and how many characters are on each world (for "Prices from").</summary>
-    public sealed record ShoppingRead(List<HeldRow> Held, string? Progress, HashSet<string> Exclude, bool LivePrices, List<(string World, int Characters)> Worlds);
+    public sealed record ShoppingRead(List<HeldRow> Held, string? Progress, HashSet<string> Exclude, bool LivePrices, List<(string World, int Characters)> Worlds)
+    {
+        /// <summary>The Shopping List's choices, shared by every PC and the app (null: not chosen yet anywhere).</summary>
+        public ShoppingChoices? Choices { get; init; }
+    }
+
+    /// <summary>Buy from vendors where they sell it, Show items already held in full, and Prices from (null: the default).</summary>
+    public sealed record ShoppingChoices(bool BuyFromVendors, bool ShowHeld, string? PriceScope);
 
     /// <summary>What was last read, when, and why the last read failed (null when it didn't).</summary>
     /// <summary>The settings the app and the plugin share (fleet_settings_view): the Warnings, the repair kit cost (null:
@@ -1182,7 +1189,17 @@ namespace XIVFleetCompanion
                     while (await r.ReadAsync())
                         if (TextOrNull(r, "world") is { Length: > 0 } world) worlds[world] = worlds.GetValueOrDefault(world) + 1;
             }
-            return new ShoppingRead(held, progress, exclude, live, worlds.Select(kv => (kv.Key, kv.Value)).ToList());
+            // The choices, kept in the database so every PC and the app share them (FleetEdits.SaveShoppingChoices).
+            var choices = new Dictionary<string, string?>();
+            await using (var cmd = Db.Cmd("SELECT choice, value FROM fleet_shopping_choices_view", conn))
+            await using (var r = await cmd.ExecuteReaderAsync())
+                while (await r.ReadAsync())
+                    choices[Text(r, "choice")] = TextOrNull(r, "value");
+            ShoppingChoices? chosen = choices.Count == 0 ? null : new ShoppingChoices(
+                choices.GetValueOrDefault(FleetEdits.ShoppingVendorsKey) == "true",
+                choices.GetValueOrDefault(FleetEdits.ShoppingHeldKey) == "true",
+                choices.GetValueOrDefault(FleetEdits.ShoppingScopeKey) is { Length: > 0 } scope ? scope : null);
+            return new ShoppingRead(held, progress, exclude, live, worlds.Select(kv => (kv.Key, kv.Value)).ToList()) { Choices = chosen };
         }
 
         // --- In-game edits (2.x "ticking things off" stage): one at a time, in the background; once saved, everything is

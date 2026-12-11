@@ -204,7 +204,7 @@ public partial class MainWindow
         Colored(Dim, $"{count} of {read.Rows.Count} rows will be imported. This replaces all the Fight Club data there is now. Rows with a problem start unticked.");
 
         var height = Math.Min(read.Rows.Count + 1, 12) * ImGui.GetFrameHeightWithSpacing() + 8;
-        using (var table = Ui.Table("##fightClubRows", 6, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.SizingFixedFit, new Vector2(0, height)))
+        using (var table = Ui.Table("##fightClubRows", 6, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Resizable, new Vector2(0, height)))
         {
             if (table)
             {

@@ -1,6 +1,6 @@
 {
  "about": "Written by XIVFleetCompanion-App tests/db/plugin-database-fixture.js: the database after the app updates it each way.",
- "appVersion": "1.13.13",
+ "appVersion": "1.13.15",
  "signature": {
   "columns": "SELECT v FROM (SELECT table_name || '.' || column_name || ' ' || data_type || ' ' || is_nullable || ' ' || coalesce(column_default, '') AS v\n            FROM information_schema.columns WHERE table_schema = 'public'\n              AND table_name NOT IN (SELECT table_name FROM information_schema.views WHERE table_schema = 'public')) s ORDER BY v COLLATE \"C\"",
   "indexes": "SELECT v FROM (SELECT indexdef AS v FROM pg_indexes WHERE schemaname = 'public') s ORDER BY v COLLATE \"C\"",
@@ -342,6 +342,7 @@
        "fleet_route_subs_view 85cca94fb2561177fbe8f0480badb920",
        "fleet_salvage_view dd44b76775f0eb44919f41e8baa54a4f",
        "fleet_settings_view b4c4368bc697fec979080b14d8d9687a",
+       "fleet_shopping_choices_view caea31ecf22ebd1c062919d59206e3e0",
        "fleet_shopping_held_view 4b17bc85aba8128efae1c562534233dd",
        "fleet_shopping_progress_view 7126f270a31f8f4ad7c68479d9397f8d",
        "fleet_sub_history_view 5a42cd28359f2c6fe2bda7245bd60d33",
@@ -357,7 +358,7 @@
        "18 new database"
       ],
       "viewsChecksum": [
-       "064d435da6a517e048c5f2a8c02c3b1c35f95e5d3b00e79013a9b9eaf0207edc"
+       "bc0941a333a9bc9e354d03d116d30320c0bf2577a929a7900ad41ec04dccd02a"
       ]
      }
     },
@@ -692,6 +693,7 @@
        "fleet_route_subs_view 85cca94fb2561177fbe8f0480badb920",
        "fleet_salvage_view dd44b76775f0eb44919f41e8baa54a4f",
        "fleet_settings_view b4c4368bc697fec979080b14d8d9687a",
+       "fleet_shopping_choices_view caea31ecf22ebd1c062919d59206e3e0",
        "fleet_shopping_held_view 4b17bc85aba8128efae1c562534233dd",
        "fleet_shopping_progress_view 7126f270a31f8f4ad7c68479d9397f8d",
        "fleet_sub_history_view 5a42cd28359f2c6fe2bda7245bd60d33",
@@ -707,7 +709,7 @@
        "18 new database"
       ],
       "viewsChecksum": [
-       "064d435da6a517e048c5f2a8c02c3b1c35f95e5d3b00e79013a9b9eaf0207edc"
+       "bc0941a333a9bc9e354d03d116d30320c0bf2577a929a7900ad41ec04dccd02a"
       ]
      }
     }
@@ -1046,6 +1048,7 @@
        "fleet_route_subs_view 85cca94fb2561177fbe8f0480badb920",
        "fleet_salvage_view dd44b76775f0eb44919f41e8baa54a4f",
        "fleet_settings_view b4c4368bc697fec979080b14d8d9687a",
+       "fleet_shopping_choices_view caea31ecf22ebd1c062919d59206e3e0",
        "fleet_shopping_held_view 4b17bc85aba8128efae1c562534233dd",
        "fleet_shopping_progress_view 7126f270a31f8f4ad7c68479d9397f8d",
        "fleet_sub_history_view 5a42cd28359f2c6fe2bda7245bd60d33",
@@ -1070,7 +1073,7 @@
        "18 fc_sub_sectors"
       ],
       "viewsChecksum": [
-       "064d435da6a517e048c5f2a8c02c3b1c35f95e5d3b00e79013a9b9eaf0207edc"
+       "bc0941a333a9bc9e354d03d116d30320c0bf2577a929a7900ad41ec04dccd02a"
       ]
      }
     },
@@ -1405,6 +1408,7 @@
        "fleet_route_subs_view 85cca94fb2561177fbe8f0480badb920",
        "fleet_salvage_view dd44b76775f0eb44919f41e8baa54a4f",
        "fleet_settings_view b4c4368bc697fec979080b14d8d9687a",
+       "fleet_shopping_choices_view caea31ecf22ebd1c062919d59206e3e0",
        "fleet_shopping_held_view 4b17bc85aba8128efae1c562534233dd",
        "fleet_shopping_progress_view 7126f270a31f8f4ad7c68479d9397f8d",
        "fleet_sub_history_view 5a42cd28359f2c6fe2bda7245bd60d33",
@@ -1429,7 +1433,7 @@
        "18 fc_sub_sectors"
       ],
       "viewsChecksum": [
-       "064d435da6a517e048c5f2a8c02c3b1c35f95e5d3b00e79013a9b9eaf0207edc"
+       "bc0941a333a9bc9e354d03d116d30320c0bf2577a929a7900ad41ec04dccd02a"
       ]
      }
     }
@@ -2078,6 +2082,7 @@
        "fleet_route_subs_view 85cca94fb2561177fbe8f0480badb920",
        "fleet_salvage_view dd44b76775f0eb44919f41e8baa54a4f",
        "fleet_settings_view b4c4368bc697fec979080b14d8d9687a",
+       "fleet_shopping_choices_view caea31ecf22ebd1c062919d59206e3e0",
        "fleet_shopping_held_view 4b17bc85aba8128efae1c562534233dd",
        "fleet_shopping_progress_view 7126f270a31f8f4ad7c68479d9397f8d",
        "fleet_sub_history_view 5a42cd28359f2c6fe2bda7245bd60d33",
@@ -2102,7 +2107,7 @@
        "18 fc_sub_sectors"
       ],
       "viewsChecksum": [
-       "064d435da6a517e048c5f2a8c02c3b1c35f95e5d3b00e79013a9b9eaf0207edc"
+       "bc0941a333a9bc9e354d03d116d30320c0bf2577a929a7900ad41ec04dccd02a"
       ]
      }
     },
@@ -2437,6 +2442,7 @@
        "fleet_route_subs_view 85cca94fb2561177fbe8f0480badb920",
        "fleet_salvage_view dd44b76775f0eb44919f41e8baa54a4f",
        "fleet_settings_view b4c4368bc697fec979080b14d8d9687a",
+       "fleet_shopping_choices_view caea31ecf22ebd1c062919d59206e3e0",
        "fleet_shopping_held_view 4b17bc85aba8128efae1c562534233dd",
        "fleet_shopping_progress_view 7126f270a31f8f4ad7c68479d9397f8d",
        "fleet_sub_history_view 5a42cd28359f2c6fe2bda7245bd60d33",
@@ -2461,7 +2467,7 @@
        "18 fc_sub_sectors"
       ],
       "viewsChecksum": [
-       "064d435da6a517e048c5f2a8c02c3b1c35f95e5d3b00e79013a9b9eaf0207edc"
+       "bc0941a333a9bc9e354d03d116d30320c0bf2577a929a7900ad41ec04dccd02a"
       ]
      }
     }

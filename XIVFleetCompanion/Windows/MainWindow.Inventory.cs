@@ -382,7 +382,7 @@ public partial class MainWindow
             // "Cobalt Ingot   1,234 in 5 places", as the app's.
             if (!ImGui.CollapsingHeader($"{item.Name}   {item.Total:N0} in {item.Places.Count} place{(item.Places.Count == 1 ? "" : "s")}##where{item.ItemId}", ImGuiTreeNodeFlags.DefaultOpen)) continue;
             var groups = whereByAccount ? FleetOrder.ByAccount(item.Places, p => p.Account) : new List<(string, List<ItemPlace>)> { ("", item.Places) };
-            using var table = Ui.Table($"##whereTable{item.ItemId}|{string.Join(",", shown)}", shown.Count, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.Sortable | ImGuiTableFlags.SortTristate);
+            using var table = Ui.Table($"##whereTable{item.ItemId}|{string.Join(",", shown)}", shown.Count, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.Sortable | ImGuiTableFlags.SortTristate | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Resizable);
             if (!table) continue;
             // The same widths in every item's table (from the widest text in all of them), so the columns line up.
             foreach (var k in shown)

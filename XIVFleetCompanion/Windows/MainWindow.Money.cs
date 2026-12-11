@@ -44,8 +44,8 @@ public partial class MainWindow
         using var tip = ImRaii.Tooltip();
         using var table = ImRaii.Table($"##salvage{s.Cid}{standard}", 4, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.PadOuterX);
         if (!table) return;
-        foreach (var h in new[] { "Piece", "Qty", "Price", "Subtotal" }) ImGui.TableSetupColumn(h);
-        ImGui.TableHeadersRow();
+        foreach (var h in new[] { "Piece", "Qty", "Price", "Subtotal" }) Ui.SetupColumn(h);
+        Ui.HeadersRow();
         long pieces = 0;
         double gil = 0;
         foreach (var i in ids)

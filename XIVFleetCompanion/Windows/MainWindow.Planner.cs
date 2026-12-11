@@ -386,7 +386,7 @@ public partial class MainWindow
 
         // The build and the route side by side.
         var scale = ImGuiHelpers.GlobalScale;
-        using (var top = ImRaii.Table("##plannerTop", 2, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.PadOuterX))
+        using (var top = ImRaii.Table("##plannerTop", 2, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.PadOuterX))
         {
             if (top)
             {
@@ -666,7 +666,7 @@ public partial class MainWindow
 
         // Gil, experience and repairs, side by side.
         ImGui.Spacing();
-        using (var boxes = ImRaii.Table("##plannerBoxes", 4, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.PadOuterX))
+        using (var boxes = ImRaii.Table("##plannerBoxes", 4, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.PadOuterX))
         {
             if (boxes)
             {

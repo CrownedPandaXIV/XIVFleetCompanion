@@ -289,7 +289,7 @@ public partial class MainWindow
     // and its lowest and highest.
     private void TrendStatsTable(string id, string metricKey, IReadOnlyList<double> timestamps, IReadOnlyList<(string Name, Vector4 Color, IReadOnlyList<double?> Values)> lines)
     {
-        using var table = Ui.Table($"##trendStats{id}", 7, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit);
+        using var table = Ui.Table($"##trendStats{id}", 7, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Resizable);
         if (!table) return;
         foreach (var label in new[] { lines.Count == 1 ? "" : "Line", "Now", "Change", "Change %", RateLabel(metricKey), "Lowest", "Highest" }) Ui.SetupColumn(label);
         Ui.HeadersRow();
@@ -447,27 +447,24 @@ public partial class MainWindow
             var s = TrendsMath.Stats(lines[0].Item3, result.Timestamps);
             // Three blocks, a small label over a large number, as the app's.
             ImGui.Spacing();
-            using (var cards = ImRaii.Table("##trendFigures", 3, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.PadOuterX))
+            using (var cards = ImRaii.Table("##trendFigures", 3, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.PadOuterX))
             {
                 if (cards)
                 {
                     ImGui.TableNextColumn();
                     Colored(softColor, "Now");
-                    ImGui.SetWindowFontScale(1.35f);
-                    Tinted(TrendValueColor(metric.Key), TrendsMath.Full(s.Current));
-                    ImGui.SetWindowFontScale(1f);
+                    using (Plugin.FigureFont?.Push())
+                        Tinted(TrendValueColor(metric.Key), TrendsMath.Full(s.Current));
                     ImGui.TableNextColumn();
                     Colored(softColor, "Change over this span");
-                    ImGui.SetWindowFontScale(1.35f);
-                    Ui.Text(Signed(s.Change));
-                    ImGui.SetWindowFontScale(1f);
+                    using (Plugin.FigureFont?.Push())
+                        Ui.Text(Signed(s.Change));
                     if (s.Percent != null) { ImGui.SameLine(); ChangeText(s); }
                     ImGui.TableNextColumn();
                     Colored(softColor, RateLabel(metric.Key));
                     Hover(RateHint(metric.Key));
-                    ImGui.SetWindowFontScale(1.35f);
-                    Ui.Text(Signed(Rate(metric.Key, s)));
-                    ImGui.SetWindowFontScale(1f);
+                    using (Plugin.FigureFont?.Push())
+                        Ui.Text(Signed(Rate(metric.Key, s)));
                 }
             }
         }
@@ -545,7 +542,7 @@ public partial class MainWindow
     private void DrawTrendTable(TrendResult result, List<(string Name, Vector4 Color, IReadOnlyList<double?> Values)> lines)
     {
         var height = 320 * ImGuiHelpers.GlobalScale;
-        using var table = Ui.Table("##trendTable", lines.Count + 1, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.SizingFixedFit,
+        using var table = Ui.Table("##trendTable", lines.Count + 1, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Resizable,
             new Vector2(0, height));
         if (!table) return;
         Ui.ScrollFreeze(1, 1);
@@ -653,9 +650,8 @@ public partial class MainWindow
         ImGui.BeginGroup();
         using (ImRaii.PushColor(ImGuiCol.Text, headingColor))
         {
-            ImGui.SetWindowFontScale(1.35f);
-            Ui.Text(detail.Name);
-            ImGui.SetWindowFontScale(1f);
+            using (Plugin.FigureFont?.Push())
+                Ui.Text(detail.Name);
         }
         Colored(Dim, detail.Kind == "character" ? "Character trends" : "Free Company trends");
         ImGui.EndGroup();
@@ -726,7 +722,7 @@ public partial class MainWindow
         }
         // The span moves on by the minute, so the charts are read again then, not every frame.
         var now = Math.Floor(NowMs / 60000) * 60000;
-        using var table = Ui.Table("##trendTiles", metrics.Count, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV);
+        using var table = Ui.Table("##trendTiles", metrics.Count, ImGuiTableFlags.SizingStretchSame);
         if (!table) return;
         foreach (var metric in metrics)
         {

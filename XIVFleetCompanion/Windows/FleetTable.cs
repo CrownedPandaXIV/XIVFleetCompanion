@@ -357,7 +357,7 @@ public sealed class FleetTable<T>
         // The table's right edge (it takes the width left), for the note lines drawn across a row.
         var tableRight = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
         var lead = RowTools != null ? 1 : 0;
-        using var table = Ui.Table($"##{id}|{string.Join(",", shown.Select(c => c.Key))}|w{(lead > 0 ? "|t" : "")}", shown.Count + lead,
+        using var table = Ui.Table($"##{id}|{string.Join(",", shown.Select(c => c.Key))}|w2{(lead > 0 ? "|t" : "")}", shown.Count + lead,
             fitRows ? Flags & ~(ImGuiTableFlags.ScrollX | ImGuiTableFlags.ScrollY) : Flags);
         if (!table) return;
         if (!fitRows) Ui.ScrollFreeze(1 + lead, 1);

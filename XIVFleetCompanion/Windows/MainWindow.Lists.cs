@@ -32,7 +32,8 @@ public partial class MainWindow
     {
         if (sameLine) ImGui.SameLine();
         ImGui.SetNextItemWidth(180 * ImGuiHelpers.GlobalScale);
-        ImGui.InputText($"Filter##filter{id}", ref filter, 64);
+        // "Filter" greyed inside the box until something is typed, as the app's.
+        ImGui.InputTextWithHint($"##filter{id}", "Filter", ref filter, 64);
     }
 
     private static string Number(long? value) => value.HasValue ? value.Value.ToString("N0", CultureInfo.CurrentCulture) : "—";
@@ -312,8 +313,8 @@ public partial class MainWindow
     {
         using var table = ImRaii.Table($"##gearSlots{r.RetainerId}{(popup ? "p" : "t")}", 4, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.PadOuterX);
         if (!table) return;
-        foreach (var h in new[] { "Slot", "Item", "ilvl", "Status" }) ImGui.TableSetupColumn(h);
-        ImGui.TableHeadersRow();
+        foreach (var h in new[] { "Slot", "Item", "ilvl", "Status" }) Ui.SetupColumn(h);
+        Ui.HeadersRow();
         foreach (var slot in slots)
         {
             ImGui.TableNextRow();
@@ -333,8 +334,8 @@ public partial class MainWindow
             if (found.Count == 0) { Colored(Dim, "No eligible gear found."); continue; }
             using var list = ImRaii.Table("##gearSuggest", 3, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.PadOuterX);
             if (!list) continue;
-            foreach (var h in new[] { "Item", "Level", "ilvl" }) ImGui.TableSetupColumn(h);
-            ImGui.TableHeadersRow();
+            foreach (var h in new[] { "Item", "Level", "ilvl" }) Ui.SetupColumn(h);
+            Ui.HeadersRow();
             foreach (var g in found)
             {
                 ImGui.TableNextRow();

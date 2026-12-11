@@ -313,7 +313,7 @@ public partial class MainWindow
     private void LvSummary(LvSub sub, Levelling.Plan plan, DateTimeOffset start)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        using (var boxes = ImRaii.Table("##lvBoxes", 4, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.PadOuterX))
+        using (var boxes = ImRaii.Table("##lvBoxes", 4, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.PadOuterX))
         {
             if (boxes)
             {

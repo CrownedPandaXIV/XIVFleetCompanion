@@ -18,7 +18,7 @@
 -- or retyped (db/released-view-columns.txt lists them; db/updates/README.md). Views and functions only, never tables or data: nothing is stored here, and nothing else depends
 -- on these views, so they are dropped and made again.
 
-DROP VIEW IF EXISTS fleet_settings_view, fleet_shopping_held_view, fleet_shopping_progress_view, fleet_rankup_forecast_view, fleet_rankup_history_view, fleet_voyage_returns_view, fleet_voyage_loot_view, fleet_route_subs_view, fleet_route_fight_club_view, fleet_sub_history_view, fleet_voyage_sectors_view,
+DROP VIEW IF EXISTS fleet_settings_view, fleet_shopping_held_view, fleet_shopping_progress_view, fleet_shopping_choices_view, fleet_rankup_forecast_view, fleet_rankup_history_view, fleet_voyage_returns_view, fleet_voyage_loot_view, fleet_route_subs_view, fleet_route_fight_club_view, fleet_sub_history_view, fleet_voyage_sectors_view,
   fleet_market_settings_view, fleet_market_accounts_view, fleet_market_listings_view,
   fleet_parts_characters_view, fleet_parts_subs_view, fleet_parts_rules_view, fleet_parts_fight_club_view, fleet_parts_spares_view,
   fleet_venture_income_view, fleet_income_view, fleet_salvage_view, fleet_item_totals_view, fleet_holdings_view, fleet_fcs_view, fleet_pcs_view, fleet_retainer_gear_view, fleet_retainers_view, fleet_roster_view,
@@ -964,6 +964,12 @@ GROUP BY item_id, who, place;
 -- (subs/shopping-progress.js): one row, empty when nothing has been ticked.
 CREATE OR REPLACE VIEW fleet_shopping_progress_view AS
 SELECT setting_value AS progress FROM tier3_settings WHERE setting_key = 'shopping_progress';
+
+-- The Shopping List's choices (Buy from vendors, Show held items, the price scope), saved by the app and the plugin so
+-- every PC shows the same list (ipc/shopping.js, FleetEdits.SaveShoppingChoices): one row per choice that has been set.
+CREATE OR REPLACE VIEW fleet_shopping_choices_view AS
+SELECT setting_key AS choice, setting_value AS value FROM tier3_settings
+WHERE setting_key IN ('shopping_buy_from_vendors', 'shopping_show_held', 'shopping_price_scope');
 
 -- The settings the app and the plugin share (Settings → General): the Warnings (low repair kits and ceruleum, 0: off;
 -- the FC house warning, 1 to 44 days, 7 by default; not synced, 10 to 1440 minutes, 30 by default), the repair kit

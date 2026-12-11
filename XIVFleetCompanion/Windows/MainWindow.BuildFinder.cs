@@ -390,7 +390,7 @@ public partial class MainWindow
                 Ui.Text(item.First().Name);
                 ImGui.SameLine();
                 Colored(Dim, $"{item.Count()} sector{(item.Count() == 1 ? "" : "s")} · each time at poor · normal · optimal retrieval");
-                using var table = ImRaii.Table($"##finderFound{item.Key}", 8, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg);
+                using var table = ImRaii.Table($"##finderFound{item.Key}", 8, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.Resizable);
                 if (!table) continue;
                 foreach (var x in item)
                 {
