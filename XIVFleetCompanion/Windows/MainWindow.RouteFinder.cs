@@ -106,8 +106,9 @@ public partial class MainWindow
         if (rfUnlocksTab) RfUnlocks(g, data, fcs);
         else RfBestRoutes(g, data, fcs);
         ImGui.Spacing();
-        Colored(Dim, "Routes: every set of up to 5 sectors, each in the fastest order the sub's range allows. Loot and breakpoints: XIVStats, checked " +
-                     "against Pepper's FFXIV Ship Guide; what opens what: XIVStats; unlock odds: Pepper's guide.");
+        using (ImRaii.PushColor(ImGuiCol.Text, Dim))
+            Ui.Wrapped($"Routes: every set of up to 5 sectors, each in the fastest order the sub's range allows. Loot and breakpoints: XIVStats{PepperCheck(data)}; " +
+                       "what opens what: XIVStats; unlock odds: Pepper's guide.");
     }
 
     // The Free Company picker and whether it has been read.
@@ -116,11 +117,18 @@ public partial class MainWindow
         FieldLabel(label);
         if (FcPicker("rf" + label, fcs, rfFc) is { } picked) rfFc = picked;
         var fc = RfFcRead();
+        RfReadNote(fc, label == "Free Company" ? RfOdds : "", true);
+    }
+
+    // After the Free Company picker, as the app's: "read at the workshop X." (then more, such as the odds), or that it
+    // isn't read yet (and, on the Route Finder, how it gets read).
+    private void RfReadNote(FcSectors? fc, string more = "", bool how = false)
+    {
+        var text = fc?.ReadAt is double at ? $"read at the workshop {RfWhen(at)}.{(more.Length > 0 ? " " + more : "")}"
+            : how ? "Not read yet: every sector is allowed. The plugin reads it in the workshop once the Voyage Control Panel's submarines are opened (AutoRetainer does at each collection)."
+            : "Not read yet: every sector is allowed.";
         ImGui.SameLine();
-        if (fc?.ReadAt is double at) Colored(Dim, $"read at the workshop {RfWhen(at)}");
-        else Colored(Dim, "not read yet: every sector is allowed");
-        if (fc?.ReadAt == null)
-            Hover("The plugin reads it in the workshop once the Voyage Control Panel's submarines are opened (AutoRetainer does at each collection).");
+        using (ImRaii.PushColor(ImGuiCol.Text, Dim)) Ui.Wrapped(text);
     }
 
     // ---- Best routes ----
@@ -280,7 +288,7 @@ public partial class MainWindow
         order += rfRankBy == "gil" ? "most gil a day first" : rfRankBy == "item" && rfItem != 0 ? "most of the item a day first" : "best experience an hour first";
         HeadingRuns(("Routes", null), ($"   {order}", Dim));
         Working(working, "Working out the routes…");
-        if (!working) WorkError(rfError, "the routes");
+        if (!working) WorkError(rfError, "Couldn't work out the routes");
         if (result == null) return;
         using var dim = WorkingDim(working);
         if (result.Stats == null) { Ui.Wrapped("This rank or one of these parts isn't in the game data."); return; }
@@ -293,6 +301,7 @@ public partial class MainWindow
         tally.Add((rfMarket != null ? $"gil at market prices ({rfPlace})" : "gil at vendor prices", Dim));
         Runs(tally.ToArray());
         if (rfMarketError != null) Colored(Amber, $"Universalis: {rfMarketError} Vendor prices are shown.");
+        else if (rfMarket?.Stale is { } stale) Colored(Amber, $"Some prices are from {stale.Since.ToLocalTime():t}: {stale.Problem}"); // as the Voyage Planner's
         if (result.Routes.Count == 0)
         {
             var mustBad = result.States.Count > 0 && rfMust.Any(id => !(g.Sectors.TryGetValue(id, out var ms) && ms.RankReq <= rfRank
@@ -500,7 +509,6 @@ public partial class MainWindow
     {
         var scale = ImGuiHelpers.GlobalScale;
         RfFcLine(fcs, "Free Company");
-        Colored(Dim, RfOdds);
         var fc = RfFcRead();
         if (fc?.ReadAt == null) return;
         var openers = RfOpeners(g, data);
@@ -588,7 +596,7 @@ public partial class MainWindow
             if (!m.Open)
             {
                 var opener = list.Count > 0 ? S(openers.GetValueOrDefault(list[0].Id)) : null;
-                Colored(Dim, opener == null ? "Opens from a sector on the map before, by chance." : $"Opens from {opener.Location}, {opener.Name}, on {MapName(opener.Map)}, by chance.");
+                Colored(Dim, opener == null ? "Opens from a sector on the map before, by chance." : $"Opens from {opener.Location} {opener.Name} on {MapName(opener.Map)}, by chance.");
                 continue;
             }
             for (var i = 0; i < list.Count; i++)

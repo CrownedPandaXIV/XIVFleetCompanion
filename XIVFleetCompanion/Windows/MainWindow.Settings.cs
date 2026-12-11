@@ -36,7 +36,7 @@ public partial class MainWindow
         var read = reader.Settings;
         if (read.Data is not { } st)
         {
-            Colored(read.Error != null ? Amber : Dim, read.Error ?? "Reading...");
+            Colored(read.Error != null ? Amber : Dim, read.Error ?? "Loading...");
             return;
         }
         if (read.Error != null) Colored(Amber, read.Error);
@@ -105,13 +105,15 @@ public partial class MainWindow
         }
         ImGui.Indent();
         {
+            // Repair kits and ceruleum on one row, as the app's.
             Box("Low repair kits below", "lowKits", ref kitsBox, "");
+            ImGui.SameLine(0, 16 * ImGuiHelpers.GlobalScale);
             Box("Low ceruleum below", "lowCeruleum", ref ceruleumBox, "");
             Box("FC house not entered for", "houseDays", ref houseBox, "days");
             Box("A character counts as not synced when it is", "notSynced", ref notSyncedBox, "minutes behind the rest of its account");
             // As the app's: one line under the boxes.
             Note("Used by the Summary and the Character Roster's red numbers and not-synced marks. 0 turns a low-supply warning off; the house warning is 1 to 44 days (the game demolishes at 45); not synced is 10 to 1440 minutes.");
-            if (ImGui.Button("Save warnings"))
+            if (ImGui.Button("Save##warnings"))
             {
                 var (k, c2, h, n) = (kitsBox, ceruleumBox, houseBox, notSyncedBox);
                 reader.Edit("the Warnings", c => FleetEdits.SaveWarnings(c, k, c2, h, n), error => { if (error == null) warningsTyped = false; });
@@ -124,6 +126,8 @@ public partial class MainWindow
                     warningsTyped = false;
                     settingsShownAt = null;
                 }
+                ImGui.SameLine();
+                Colored(Amber, "Not saved yet");
             }
         }
         ImGui.Unindent();
@@ -192,7 +196,7 @@ public partial class MainWindow
         {
             using (ImRaii.PushColor(ImGuiCol.Text, Amber))
                 Ui.Wrapped($"{fightClubFile}: {read.Error}");
-            if (read.ActualHeaders.Count > 0) Colored(Dim, $"Columns found in the file: {string.Join(", ", read.ActualHeaders)}");
+            if (read.Stage == "structural") Colored(Dim, $"Columns found in the file: {(read.ActualHeaders.Count > 0 ? string.Join(", ", read.ActualHeaders) : "(none)")}");
             if (ImGui.Button("Close##fightClub")) fightClubRead = null;
             return;
         }
@@ -234,9 +238,9 @@ public partial class MainWindow
                     Ui.NextColumn();
                     if (row.Data["route"] is string route) Ui.Text(route); else Colored(Dim, "(blank)");
                     Ui.NextColumn();
-                    if (row.Data["rec_build_notes"] is string build) Ui.Text(build); else Colored(Dim, "-");
+                    if (row.Data["rec_build_notes"] is string build) Ui.Text(build); else Colored(Dim, "—");
                     Ui.NextColumn();
-                    if (row.Data["gil_hr"] is double gil) Tinted(Palette.Gil, gil.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)); else Colored(Dim, "-");
+                    if (row.Data["gil_hr"] is double gil) Tinted(Palette.Gil, gil.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)); else Colored(Dim, "—");
                     Ui.NextColumn();
                     if (row.HasIssue)
                         using (ImRaii.PushColor(ImGuiCol.Text, Amber))

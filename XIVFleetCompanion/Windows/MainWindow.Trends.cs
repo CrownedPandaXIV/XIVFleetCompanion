@@ -260,13 +260,11 @@ public partial class MainWindow
         draw.AddCircleFilled(new Vector2(X(li), Y(lv.Value)), 3.5f, c);
     }
 
-    // "▲ 12.5%" (or the change itself from nothing), green up, amber down.
+    // "(+12.5%)" of the start, green up, amber down (as the app's); nothing from a start of nothing.
     private void ChangeText(TrendStats s)
     {
-        if (s.Change is not double change) return;
-        var arrow = change > 0 ? "▲" : change < 0 ? "▼" : "▬";
-        var text = s.Percent is double pct ? $"{arrow} {Math.Abs(pct):0.0}%" : $"{arrow} {TrendsMath.Full(Math.Abs(change))}";
-        Colored(change > 0 ? Green : change < 0 ? Amber : Dim, text);
+        if (s.Change is not double change || s.Percent is not double pct) return;
+        Colored(change > 0 ? Green : change < 0 ? Amber : Dim, $"({(pct > 0 ? "+" : "")}{pct:0.0}%)");
     }
 
     private static string Signed(double? n) => n is double v ? (v > 0 ? "+" : "") + TrendsMath.Full(v) : "—";
@@ -322,7 +320,7 @@ public partial class MainWindow
         ReadLine(reader.Trends, FleetReader.TrendsEvery);
         if (reader.Trends.Data is not { } meta)
         {
-            if (reader.Trends.Error == null) Ui.Text("Reading what's been recorded...");
+            if (reader.Trends.Error == null) Ui.Text("Loading...");
             return;
         }
         if (trendDetail is { } detail)
@@ -360,9 +358,13 @@ public partial class MainWindow
                 if (metric.Fc != null && Ui.Selectable("Free Companies (compare)", trendScope == "fcs")) PickTrendScope("fcs", meta);
             }
         }
+        // "Time span" and "View" before their buttons, as the app's.
+        ImGui.SameLine(0, 16 * scale);
+        ImGui.AlignTextToFramePadding();
+        Ui.Text("Time span");
         foreach (var r in TrendsMath.Ranges)
         {
-            ImGui.SameLine(0, r == TrendsMath.Ranges[0] ? 16 * scale : 2 * scale);
+            ImGui.SameLine(0, r == TrendsMath.Ranges[0] ? 6 * scale : 2 * scale);
             var on = trendZoom == null && TrendRangeKey == r.Key;
             using (ImRaii.PushColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive], on))
             {
@@ -376,7 +378,13 @@ public partial class MainWindow
         // Chart or table, as the app's View buttons.
         foreach (var (label, table) in new[] { ("Chart", false), ("Table", true) })
         {
-            ImGui.SameLine(0, table ? 2 * scale : 16 * scale);
+            if (!table)
+            {
+                ImGui.SameLine(0, 16 * scale);
+                ImGui.AlignTextToFramePadding();
+                Ui.Text("View");
+            }
+            ImGui.SameLine(0, table ? 2 * scale : 6 * scale);
             using (ImRaii.PushColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive], trendTable == table))
             {
                 if (ImGui.Button($"{label}##trendView")) trendTable = table;
@@ -413,11 +421,11 @@ public partial class MainWindow
         if (readError != null)
         {
             using (ImRaii.PushColor(ImGuiCol.Text, Amber))
-                Ui.Wrapped($"Could not read this chart: {readError}");
+                Ui.Wrapped($"Could not load this chart: {readError}");
         }
         if (result == null)
         {
-            if (loading) Ui.Text("Reading...");
+            if (loading) Ui.Text("Loading...");
             return;
         }
         var lines = trendScope == "fleet"
@@ -581,8 +589,8 @@ public partial class MainWindow
         ImGui.SameLine(0, 14 * ImGuiHelpers.GlobalScale);
         if (ImGui.SmallButton($"Open in Trends##card{key}"))
             OpenTrends(metricKey, scope == "character" ? "characters" : scope == "fc" ? "fcs" : "fleet", subjectId, days >= 365 ? "1y" : days >= 90 ? "90d" : days >= 30 ? "30d" : "7d");
-        if (error != null) Colored(Amber, $"Could not read this chart: {error}");
-        else if (result == null) Colored(Dim, "Reading...");
+        if (error != null) Colored(Amber, $"Could not load this chart: {error}");
+        else if (result == null) Colored(Dim, "Loading...");
         else if (stats?.Current == null) Colored(Dim, emptyNote);
         else TrendChart($"card{key}", result.Timestamps, new List<(string, Vector4, IReadOnlyList<double?>)> { (title, TrendColors[0], values!) }, height, loading, zoomable: false);
     }
@@ -654,7 +662,7 @@ public partial class MainWindow
         Heading("Trends, last 30 days");
         if (reader.Trends.Data == null)
         {
-            Colored(Dim, reader.Trends.Error != null ? $"Trends are unavailable right now: {reader.Trends.Error}" : "Reading...");
+            Colored(Dim, reader.Trends.Error != null ? $"Trends are unavailable right now: {reader.Trends.Error}" : "Loading...");
             return;
         }
         // The span moves on by the minute, so the charts are read again then, not every frame.

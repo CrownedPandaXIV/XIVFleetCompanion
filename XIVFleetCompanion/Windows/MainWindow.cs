@@ -386,9 +386,13 @@ public partial class MainWindow : Window, IDisposable
     {
         ImGui.Spacing();
         ImGui.Separator();
-        using (ImRaii.PushColor(ImGuiCol.Text, Palette.Dim))
-            Ui.Wrapped($"XIV Fleet Companion v{Plugin.VersionText} by CrownedPandaXIV. Thanks to kawaii, NightmareXIV and the Puni.sh team (AutoRetainer), " +
-                              "Critical_Impact (Allagan Tools), erdelf (FC Tracker) and Infi (Submarine Tracker) for their plugins.");
+        // As the app's Credits (Settings → General).
+        Ui.Text("Credits");
+        Ui.Wrapped("XIV Fleet Companion couldn't work without these plugins. A big thank you to the people who make them:");
+        foreach (var (name, by) in new[] { ("AutoRetainer", "kawaii, NightmareXIV and the Puni.sh team"), ("Allagan Tools", "Critical_Impact"),
+                                           ("FC Tracker", "erdelf"), ("Submarine Tracker", "Infi") })
+            ImGui.BulletText($"{name} by {by}");
+        Colored(Dim, $"XIV Fleet Companion v{Plugin.VersionText} by CrownedPandaXIV.");
     }
 
     private void RefreshStatus()
@@ -613,14 +617,16 @@ public partial class MainWindow : Window, IDisposable
         TableExportUi.Heading = runs.Length > 0 ? runs[0].Text.Trim().TrimEnd(':').Trim() : "";
     }
 
-    // When it was read, and why the last read failed (the last good numbers stay shown).
+    // When it was read, and why the last read failed (the last good numbers stay shown), in the app's words: "Loading..."
+    // before the first read, "Failed to load: why", or "Could not update: why. Showing what was loaded before."
     private void ReadLine<T>(FleetRead<T> read, TimeSpan every) where T : class
     {
         if (read.Error != null)
         {
             using (ImRaii.PushColor(ImGuiCol.Text, Amber))
-                Ui.Wrapped(read.Error);
+                Ui.Wrapped(read.Data == null ? $"Failed to load: {read.Error}" : $"Could not update: {read.Error}. Showing what was loaded before.");
         }
+        else if (read.Data == null) Colored(Dim, "Loading...");
         if (read.At.HasValue)
             Colored(Dim, $"Updated {FleetReader.Ago(read.At.Value, DateTime.Now)} (every {(every.TotalMinutes == 1 ? "minute" : every.TotalMinutes > 1 ? $"{every.TotalMinutes:0} minutes" : $"{every.TotalSeconds:0} seconds")}).");
     }
@@ -629,7 +635,7 @@ public partial class MainWindow : Window, IDisposable
     {
         using (ImRaii.Disabled(reader.Busy))
         {
-            if (ImGui.Button(reader.Busy ? "Reading..." : "Refresh")) reader.ReadIfDue(everything: true);
+            if (ImGui.Button(reader.Busy ? "Loading..." : "Refresh")) reader.ReadIfDue(everything: true);
         }
         Hover("Reload what is on screen from the database. The plugin sends new data on its own schedule.");
     }
@@ -654,7 +660,8 @@ public partial class MainWindow : Window, IDisposable
         return rosterByCid.GetValueOrDefault(cid);
     }
 
-    private static string PerDay(double? perDay) => perDay == null ? "—" : perDay.Value < 10 ? perDay.Value.ToString("0.0") : perDay.Value.ToString("0");
+    // One decimal under 100, whole numbers with separators above (as the app's).
+    private static string PerDay(double? perDay) => perDay == null ? "—" : perDay.Value < 100 ? perDay.Value.ToString("0.0") : perDay.Value.ToString("N0");
 
     private void DrawSummary()
     {
@@ -687,7 +694,7 @@ public partial class MainWindow : Window, IDisposable
             }
             if (back == 0 && ready.Count == 0 && alerts.Count == 0) Colored(Green, "Nothing needs you right now.");
         }
-        else if (reader.Alerts.Error == null) Colored(Dim, "Reading...");
+        else if (reader.Alerts.Error == null) Colored(Dim, "Loading...");
         if (!subsOn) SummaryWarningsLine(false);
 
         // Subs, Retainers and Supplies side by side: the main number large, the rest beneath it, then buttons to the pages.
@@ -750,7 +757,7 @@ public partial class MainWindow : Window, IDisposable
     {
         Heading("Subs Ready for New Parts");
         var partsData = reader.Parts.Data;
-        if (partsData == null) Colored(Dim, reader.Parts.Error == null ? "Reading..." : "");
+        if (partsData == null) Colored(Dim, reader.Parts.Error == null ? "Loading..." : "");
         else if (ready.Count == 0) Ui.Text("No sub has reached the rank of its next build, and no new sub to build.");
         else
         {
@@ -1008,7 +1015,7 @@ public partial class MainWindow : Window, IDisposable
     {
         var reads = new (string Name, DateTime? At, string? Error)[]
         {
-            ("Subs", reader.Subs.At, reader.Subs.Error), ("Needs attention", reader.Alerts.At, reader.Alerts.Error),
+            ("Subs", reader.Subs.At, reader.Subs.Error), ("Needs Attention", reader.Alerts.At, reader.Alerts.Error),
             ("Retainers", reader.RetainerCounts.At, reader.RetainerCounts.Error), ("Venture income", reader.Ventures.At, reader.Ventures.Error),
             ("Supplies", reader.Summary.At, reader.Summary.Error), ("Parts", reader.Parts.At, reader.Parts.Error),
             ("Salvage", reader.Salvage.At, reader.Salvage.Error), ("Market", reader.Market.At, reader.Market.Error),
@@ -1016,7 +1023,7 @@ public partial class MainWindow : Window, IDisposable
             ("Retainers without a venture", reader.Retainers.At, reader.Retainers.Error),
         };
         var at = reads.Where(r => r.At.HasValue).Select(r => r.At!.Value).DefaultIfEmpty(DateTime.Now).Min();
-        Colored(Dim, reads.Any(r => r.At.HasValue) ? $"Updated {FleetReader.Ago(at, DateTime.Now)}" : "Reading...");
+        Colored(Dim, reads.Any(r => r.At.HasValue) ? $"Updated {FleetReader.Ago(at, DateTime.Now)}" : "Loading...");
         Hover(string.Join("\n", reads.Select(r => $"{r.Name}: {(r.At.HasValue ? FleetReader.Ago(r.At.Value, DateTime.Now) : "not read yet")}")) +
               "\n\nSubs and what needs attention every 30 seconds; characters, Free Companies and retainers every minute; the rest every 5 minutes.");
         foreach (var (name, _, error) in reads.Where(r => r.Error != null))
@@ -1036,7 +1043,6 @@ public partial class MainWindow : Window, IDisposable
             CharacterCell(sub.Character, sub.World);
             if (sub.Account.Length > 0) Hover($"Account: {sub.Account}");
         }, sub => sub.Character, Locked: true),
-        new("account", "Account", sub => Ui.Text(sub.Account.Length > 0 ? sub.Account : "—"), sub => sub.Account, Hidden: true),
         new("sub", "Sub", sub => Ui.Text(sub.SubName), sub => sub.SubName, Locked: true),
         // Status: back and waiting first, then the soonest back; in port last either way.
         new("status", "Status", sub =>
@@ -1142,13 +1148,13 @@ public partial class MainWindow : Window, IDisposable
         ForecastLine();
         var subs = reader.Subs.Data;
         if (subs == null) return;
+        if (subs.Count == 0) { Ui.Text("No built submarines found."); return; }
         // How many subs follow Fight Club's builds (the Fight Club builds column), as the app's Subs page: all of them,
         // whatever the filter shows.
         Colored(Dim, $"Fight Club builds: {subs.Count(x => CraftOf(x.Cid, x.SubName)):N0} of {subs.Count:N0} subs");
-        Hover("Subs with Fight Club builds ticked: from rank 85 they follow Fight Club's best build after repair kits");
+        Hover("Subs with Fight Club builds ticked: from rank 85 they follow Fight Club's best build after repair kits.");
         // In the app's order: account, the Roster's character order, then slot.
         var shownSubs = subs.Where(x => Matches(subsFilter, x.Character, x.SubName, x.Account, x.Build)).ToList();
-        if (subs.Count == 0) { Ui.Text("No built submarines found."); return; }
         if (shownSubs.Count == 0) { Ui.Text("Nothing matches."); return; }
         SubsTable.Draw(shownSubs);
     }
@@ -1318,10 +1324,12 @@ public partial class MainWindow : Window, IDisposable
         Colored(Dim, "From the OIC Quartermaster at your Grand Company; check the price in game.");
 
         var f = plan.Fleet;
-        Runs(("Fleet: FC credits buy ", Dim), ($"{Number(f.Tanks)} tanks", null),
-            ($" ({Number(f.Credits)} credits across {f.FcCount} Free Compan{(f.FcCount == 1 ? "y" : "ies")})", Dim));
-        Runs(("Fleet: those tanks last ", Dim), (FcCredits.DaysText(f.Days), f.Days == null ? Dim : DaysColor(f.Days)),
-            ($" at {PerDay(f.PerDay)} ceruleum a day, on top of the {Number(f.Held)} held and {Number(f.Chest)} in FC chests", Dim));
+        SummaryCards("##creditCards",
+            ("Fleet: FC credits buy", new[] { T($"{Number(f.Tanks)} tanks") },
+                new[] { T($"{Number(f.Credits)} credits across {f.FcCount} Free Compan{(f.FcCount == 1 ? "y" : "ies")}") }),
+            ("Fleet: those tanks last", new[] { T(FcCredits.DaysText(f.Days), f.Days == null ? Dim : DaysColor(f.Days)) },
+                new[] { T($"at {PerDay(f.PerDay)} ceruleum a day, on top of the {Number(f.Held)} held and {Number(f.Chest)} in FC chests") }));
+        ImGui.Spacing();
         if (plan.Fcs.Count == 0) { Ui.Text("No Free Company credits recorded yet (they come from FC Tracker)."); return; }
         if (plan.Accounts.Count > 0)
         {

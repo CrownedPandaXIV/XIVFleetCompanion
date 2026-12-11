@@ -106,6 +106,115 @@ public partial class MainWindow
         };
     }
 
+    private List<PartsCharacter> subRuleCharacters = new();
+    private string subRuleSearch = "";
+    private FleetTable<RuleDraft>? subRulesTable;
+
+    private string RuleWho(string? cid) =>
+        cid == null ? "" : subRuleCharacters.FirstOrDefault(c => Inv(c.Cid) == cid) is { } ch ? $"{ch.Name} ({ch.World})" : cid;
+
+    // The Sub Rules table, as the app's: sortable headings (by the rules as saved; new rows stay at the bottom), the
+    // Columns button, and each row's own boxes, then Save and Delete (Cancel on a row not saved yet).
+    private FleetTable<RuleDraft> SubRulesTable => subRulesTable ??= new FleetTable<RuleDraft>("subRules", plugin.Configuration, new List<FleetColumn<RuleDraft>>
+    {
+        new("rank", "Rank", d =>
+        {
+            ImGui.SetNextItemWidth(70 * ImGuiHelpers.GlobalScale);
+            Ui.InputInt("##rank", ref d.Rank, 0);
+        }, d => d.Read?.Rank ?? 0, d => d.Id == null, Locked: true),
+        new("appliesTo", "Applies to", d =>
+        {
+            var (all, slots) = FilterSlots(d.Filter);
+            // Unticking All leaves slot 1 ticked (a rule applies to at least one slot), as the app.
+            if (Ui.Checkbox("All##slots", ref all)) d.Filter = all ? "" : SlotsFilter(false, new[] { 1 });
+            for (var s = 1; s <= 4; s++)
+            {
+                ImGui.SameLine();
+                var on = !all && slots.Contains(s);
+                if (Ui.Checkbox($"{s}##slot{s}", ref on))
+                    d.Filter = SlotsFilter(false, on ? (all ? new List<int>() : slots).Append(s) : slots.Where(x => x != s));
+            }
+        }, d => d.Read?.SubFilter is { Length: > 0 } f ? f : "All", d => d.Id == null),
+        PartColumn("hull", "Hull", d => d.Hull, (d, v) => d.Hull = v, r => r.Hull),
+        PartColumn("stern", "Stern", d => d.Stern, (d, v) => d.Stern = v, r => r.Stern),
+        PartColumn("bow", "Bow", d => d.Bow, (d, v) => d.Bow = v, r => r.Bow),
+        PartColumn("bridge", "Bridge", d => d.Bridge, (d, v) => d.Bridge = v, r => r.Bridge),
+        new("characterOverride", "Character override", d =>
+        {
+            ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
+            using var combo = Ui.Combo("##character", d.Cid == null ? "All characters" : RuleWho(d.Cid));
+            if (!combo) return;
+            // A search box over the list, as the app's.
+            ImGui.SetNextItemWidth(-1);
+            ImGui.InputTextWithHint("##characterSearch", "Search characters", ref subRuleSearch, 64);
+            if (Ui.Selectable("All characters", d.Cid == null)) d.Cid = null;
+            foreach (var c in subRuleCharacters.Where(c => Matches(subRuleSearch, c.Name, c.World)))
+                if (Ui.Selectable($"{c.Name} ({c.World})##{c.Cid}", d.Cid == Inv(c.Cid))) d.Cid = Inv(c.Cid);
+        }, d => RuleWho(d.Read?.CidOverride), d => d.Id == null || d.Read?.CidOverride == null),
+        new("buttons", "", SubRuleButtons, Locked: true),
+    });
+
+    private FleetColumn<RuleDraft> PartColumn(string key, string label, Func<RuleDraft, string> get, Action<RuleDraft, string> set, Func<PartsRule, string?> saved) =>
+        new(key, label, d =>
+        {
+            ImGui.SetNextItemWidth(60 * ImGuiHelpers.GlobalScale);
+            using var combo = Ui.Combo($"##{key}", get(d).Length > 0 ? get(d) : "—");
+            if (combo)
+                foreach (var letter in PartLetters)
+                    if (Ui.Selectable(letter.Length > 0 ? letter : "—", get(d) == letter)) set(d, letter);
+        }, d => d.Read == null ? "" : saved(d.Read) ?? "", d => d.Id == null);
+
+    private void SubRuleButtons(RuleDraft d)
+    {
+        using (ImRaii.Disabled(reader.Editing))
+        {
+            if (ImGui.SmallButton("Save"))
+            {
+                var rule = new FleetEdits.Rule(d.Id, d.Rank, d.Cid, d.Filter, d.Hull, d.Stern, d.Bow, d.Bridge);
+                var draft = d;
+                reader.Edit($"the rank {d.Rank} rule", async c =>
+                {
+                    if (rule.Id == null) await FleetEdits.AddRule(c, rule); else await FleetEdits.UpdateRule(c, rule);
+                    return null;
+                }, error =>
+                {
+                    if (error != null) return;
+                    // Saved: shown as read from now on.
+                    if (draft.Id is long saved) ruleDrafts.Remove(saved); else newRules.Remove(draft);
+                });
+            }
+        }
+        ImGui.SameLine();
+        if (d.Id == null)
+        {
+            if (ImGui.SmallButton("Cancel")) newRules.Remove(d);
+        }
+        else if (!d.ConfirmDelete)
+        {
+            if (ImGui.SmallButton("Delete")) d.ConfirmDelete = true;
+        }
+        else
+        {
+            using (ImRaii.PushColor(ImGuiCol.Button, Red with { W = 0.6f }))
+            {
+                if (ImGui.SmallButton("Delete it"))
+                {
+                    var ruleId = d.Id.Value;
+                    reader.Edit($"deleting the rank {d.Rank} rule", async c => { await FleetEdits.DeleteRule(c, ruleId); return null; },
+                        error => { if (error == null) ruleDrafts.Remove(ruleId); });
+                }
+            }
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Keep")) d.ConfirmDelete = false;
+        }
+        // A saved rule changed here: as the app's.
+        if (d.Id != null && d.Changed)
+        {
+            ImGui.SameLine();
+            Colored(Amber, "Not saved yet");
+        }
+    }
+
     private void DrawSubRules(PartsRead parts)
     {
         if (parts.Inputs == null)
@@ -114,106 +223,12 @@ public partial class MainWindow
             return;
         }
         EditLine();
-        var characters = parts.Inputs.Characters.OrderBy(c => c.SortIndex ?? int.MaxValue).ThenBy(c => c.Name, StringComparer.Ordinal).ToList();
+        subRuleCharacters = parts.Inputs.Characters.OrderBy(c => c.SortIndex ?? int.MaxValue).ThenBy(c => c.Name, StringComparer.Ordinal).ToList();
         var rules = parts.Inputs.Rules.OrderBy(r => r.Rank).ThenBy(r => r.Id).Select(DraftOf).Concat(newRules).ToList();
         if (ImGui.Button("Add Rule##subRules")) newRules.Add(new RuleDraft());
-        void SubRulesTable()
-        {
-            using var table = Ui.Table("##subRules", 9, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit);
-            if (!table) return;
-            foreach (var h in new[] { "Rank", "Applies to", "Hull", "Stern", "Bow", "Bridge", "Character override", "", "" }) Ui.SetupColumn(h);
-            Ui.HeadersRow();
-            var scale = ImGuiHelpers.GlobalScale;
-            foreach (var d in rules)
-            {
-                using var id = ImRaii.PushId(d.Id is long n ? $"rule{n}" : $"new{newRules.IndexOf(d)}");
-                Ui.NextRow();
-                Ui.NextColumn();
-                ImGui.SetNextItemWidth(70 * scale);
-                Ui.InputInt("##rank", ref d.Rank, 0);
-                Ui.NextColumn();
-                var (all, slots) = FilterSlots(d.Filter);
-                // Unticking All leaves slot 1 ticked (a rule applies to at least one slot), as the app.
-                if (Ui.Checkbox("All##slots", ref all)) d.Filter = all ? "" : SlotsFilter(false, new[] { 1 });
-                for (var s = 1; s <= 4; s++)
-                {
-                    ImGui.SameLine();
-                    var on = !all && slots.Contains(s);
-                    if (Ui.Checkbox($"{s}##slot{s}", ref on))
-                        d.Filter = SlotsFilter(false, on ? (all ? new List<int>() : slots).Append(s) : slots.Where(x => x != s));
-                }
-                foreach (var (label, get, set) in new (string, Func<string>, Action<string>)[]
-                         {
-                             ("hull", () => d.Hull, v => d.Hull = v), ("stern", () => d.Stern, v => d.Stern = v),
-                             ("bow", () => d.Bow, v => d.Bow = v), ("bridge", () => d.Bridge, v => d.Bridge = v),
-                         })
-                {
-                    Ui.NextColumn();
-                    ImGui.SetNextItemWidth(60 * scale);
-                    using var combo = Ui.Combo($"##{label}", get().Length > 0 ? get() : "—");
-                    if (combo)
-                        foreach (var letter in PartLetters)
-                            if (Ui.Selectable(letter.Length > 0 ? letter : "—", get() == letter)) set(letter);
-                }
-                Ui.NextColumn();
-                ImGui.SetNextItemWidth(200 * scale);
-                var who = d.Cid == null ? "Everyone" : characters.FirstOrDefault(c => Inv(c.Cid) == d.Cid) is { } ch ? $"{ch.Name} ({ch.World})" : d.Cid;
-                using (var combo = Ui.Combo("##character", who))
-                {
-                    if (combo)
-                    {
-                        if (Ui.Selectable("Everyone", d.Cid == null)) d.Cid = null;
-                        foreach (var c in characters)
-                            if (Ui.Selectable($"{c.Name} ({c.World})##{c.Cid}", d.Cid == Inv(c.Cid))) d.Cid = Inv(c.Cid);
-                    }
-                }
-                Ui.NextColumn();
-                using (ImRaii.Disabled(reader.Editing))
-                {
-                    if (ImGui.SmallButton("Save"))
-                    {
-                        var rule = new FleetEdits.Rule(d.Id, d.Rank, d.Cid, d.Filter, d.Hull, d.Stern, d.Bow, d.Bridge);
-                        var draft = d;
-                        reader.Edit($"the rank {d.Rank} rule", async c =>
-                        {
-                            if (rule.Id == null) await FleetEdits.AddRule(c, rule); else await FleetEdits.UpdateRule(c, rule);
-                            return null;
-                        }, error =>
-                        {
-                            if (error != null) return;
-                            // Saved: shown as read from now on.
-                            if (draft.Id is long saved) ruleDrafts.Remove(saved); else newRules.Remove(draft);
-                        });
-                    }
-                }
-                Ui.NextColumn();
-                if (d.Id == null)
-                {
-                    if (ImGui.SmallButton("Cancel")) newRules.Remove(d);
-                }
-                else if (!d.ConfirmDelete)
-                {
-                    if (ImGui.SmallButton("Delete")) d.ConfirmDelete = true;
-                }
-                else
-                {
-                    using (ImRaii.PushColor(ImGuiCol.Button, Red with { W = 0.6f }))
-                    {
-                        if (ImGui.SmallButton("Delete it"))
-                        {
-                            var ruleId = d.Id.Value;
-                            reader.Edit($"deleting the rank {d.Rank} rule", async c => { await FleetEdits.DeleteRule(c, ruleId); return null; },
-                                error => { if (error == null) ruleDrafts.Remove(ruleId); });
-                        }
-                    }
-                    ImGui.SameLine();
-                    if (ImGui.SmallButton("Keep")) d.ConfirmDelete = false;
-                }
-            }
-        }
         ImGui.SameLine();
-        TableExportUi.Button("subRules", "Sub Rules", () => TableCapture.Run(SubRulesTable));
-        SubRulesTable();
+        SubRulesTable.DrawControls();
+        SubRulesTable.Draw(rules, fitRows: true);
     }
 
     // ---- Gear targets (Retainers page) ----
@@ -338,8 +353,12 @@ public partial class MainWindow
     {
         // Follows a change made in the app or on another PC (as SupplyDaysEditor), so Save doesn't put the old one back.
         if (staleDaysShown != current) { staleDaysShown = current; staleDaysDraft = current; }
+        // "Up for at least [N] days", as the app's.
+        ImGui.AlignTextToFramePadding();
+        Ui.Text("Up for at least");
+        ImGui.SameLine();
         ImGui.SetNextItemWidth(90 * ImGuiHelpers.GlobalScale);
-        Ui.InputInt("days counts as unsold for a while##staleDays", ref staleDaysDraft, 1);
+        Ui.InputInt("days##staleDays", ref staleDaysDraft, 1);
         staleDaysDraft = Math.Clamp(staleDaysDraft, 1, FleetEdits.MaxStaleDays);
         ImGui.SameLine();
         using (ImRaii.Disabled(reader.Editing || staleDaysDraft == current))
@@ -509,7 +528,6 @@ public partial class MainWindow
             if (!all) madeBeforeAll.Remove(p.ItemId);
             SaveMade(p, all ? (int)p.Crafts : (int)before);
         }
-        Hover("Tick parts off as you craft them; " + (WithApp ? "every PC sees it (in the app too)." : "every game on this PC sees it.") + " Once the plugin sees a crafted part in bags, a retainer or the FC chest, it leaves the list by itself.");
     }
 
     private void SaveMade(ShopRow p, int made)

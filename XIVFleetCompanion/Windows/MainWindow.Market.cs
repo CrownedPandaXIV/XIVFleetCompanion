@@ -138,9 +138,9 @@ public partial class MainWindow
         }
 
         Heading("Listings Unsold for a While");
+        StaleDaysEditor(m.Settings.StaleDays);
         Note("Since the plugin first saw each listing (a repriced listing keeps its time). Prices are what you listed them at" +
              (live ? "." : "; whether they are undercut is checked only with Live Market Prices on (Settings)."));
-        StaleDaysEditor(m.Settings.StaleDays);
         var unsold = kept.Unsold;
         if (unsold.Count == 0) { Ui.Text(all.Any(x => x.Listing.Stale) ? "Nothing matches." : $"Nothing has been up for {m.Settings.StaleDays} days or more."); return; }
         // With live prices, the cheapest rivals too (a table of its own, so each keeps its own columns).

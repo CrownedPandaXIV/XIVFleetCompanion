@@ -897,7 +897,9 @@ internal static partial class Program
         using var doc = JsonDocument.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fight-club-fixture.json")));
         var root = doc.RootElement;
         static JsonNode? Value(object? v) => v switch { null => null, double d => JsonValue.Create(d), string t => JsonValue.Create(t), var x => JsonValue.Create(x.ToString()) };
-        static JsonObject AsApp(FightClubImport.ReadResult r)
+        // fileName: the name of the file picked, which the plugin's page keeps beside the reading (Settings, "From
+        // book.xlsx:") and the app returns with it; the app's fixture names its books book0.xlsx, book1.xlsx and so on.
+        static JsonObject AsApp(FightClubImport.ReadResult r, string fileName)
         {
             var o = new JsonObject { ["success"] = r.Success };
             if (!r.Success)
@@ -905,6 +907,7 @@ internal static partial class Program
                 o["stage"] = r.Stage;
                 o["error"] = r.Error;
                 o["actualHeaders"] = new JsonArray(r.ActualHeaders.Select(h => (JsonNode?)JsonValue.Create(h)).ToArray());
+                o["fileName"] = fileName;
                 return o;
             }
             o["actualHeaders"] = new JsonArray(r.ActualHeaders.Select(h => (JsonNode?)JsonValue.Create(h)).ToArray());
@@ -919,6 +922,7 @@ internal static partial class Program
                     ["issues"] = new JsonArray(row.Issues.Select(i => (JsonNode?)JsonValue.Create(i)).ToArray()), ["hasIssue"] = row.HasIssue,
                 };
             }).ToArray());
+            o["fileName"] = fileName;
             return o;
         }
 
@@ -942,11 +946,11 @@ internal static partial class Program
                 await make.ExecuteNonQueryAsync();
             }
             var tableSql = root.GetProperty("table").GetString()!;
-            foreach (var book in root.GetProperty("books").EnumerateArray())
+            foreach (var (book, index) in root.GetProperty("books").EnumerateArray().Select((b, i) => (b, i)))
             {
                 var about = book.GetProperty("about").GetString();
                 var read = FightClubImport.Read(Convert.FromBase64String(book.GetProperty("xlsx").GetString()!));
-                using (var mine = JsonDocument.Parse(AsApp(read).ToJsonString()))
+                using (var mine = JsonDocument.Parse(AsApp(read, System.IO.Path.GetFileName($"book{index}.xlsx")).ToJsonString()))
                 {
                     var diff = JsonDiff(mine.RootElement, book.GetProperty("read"), "read");
                     Check(diff == null, $"fight club: {about}: read as the app reads it" + (diff == null ? "" : $"\n   {diff}"));

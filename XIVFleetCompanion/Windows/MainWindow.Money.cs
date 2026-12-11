@@ -36,16 +36,35 @@ public partial class MainWindow
     private static double VendorPrice(int itemId) => GameNames.VendorPrice(itemId);
 
     // The pieces making up a row's standard (22500 to 22503) or extravagant (22504 to 22507) salvage, on hover.
+    // The pieces behind a salvage count, as the app's hover table: piece, quantity, price, subtotal and the total.
     private static void SalvageBreakdown(SalvageRow s, bool standard)
     {
-        var lines = Enumerable.Range(0, 8).Where(i => standard ? i < 4 : i >= 4).Where(i => s.Pieces[i] > 0)
-            .Select(i => $"{ItemName(22500 + i, false)}: {Number(s.Pieces[i])} × {Gil(SalvagePrice(22500 + i))} = {Gil(s.Pieces[i] * (double)SalvagePrice(22500 + i))}")
-            .ToList();
-        if (lines.Count == 0) return;
-        var pieces = Enumerable.Range(0, 8).Where(i => standard ? i < 4 : i >= 4).Sum(i => s.Pieces[i]);
-        var gil = Enumerable.Range(0, 8).Where(i => standard ? i < 4 : i >= 4).Sum(i => s.Pieces[i] * (double)SalvagePrice(22500 + i));
-        lines.Add($"Total: {Number(pieces)} piece{(pieces == 1 ? "" : "s")}, {Gil(gil)} gil");
-        Hover(string.Join("\n", lines));
+        var ids = Enumerable.Range(0, 8).Where(i => (standard ? i < 4 : i >= 4) && s.Pieces[i] > 0).ToList();
+        if (ids.Count == 0 || !ImGui.IsItemHovered()) return;
+        using var tip = ImRaii.Tooltip();
+        using var table = ImRaii.Table($"##salvage{s.Cid}{standard}", 4, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.PadOuterX);
+        if (!table) return;
+        foreach (var h in new[] { "Piece", "Qty", "Price", "Subtotal" }) ImGui.TableSetupColumn(h);
+        ImGui.TableHeadersRow();
+        long pieces = 0;
+        double gil = 0;
+        foreach (var i in ids)
+        {
+            var price = SalvagePrice(22500 + i);
+            var subtotal = s.Pieces[i] * (double)price;
+            pieces += s.Pieces[i];
+            gil += subtotal;
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn(); Ui.Text(ItemName(22500 + i, false));
+            ImGui.TableNextColumn(); RightNumber(s.Pieces[i]);
+            ImGui.TableNextColumn(); TableCells.Right(Gil(price));
+            ImGui.TableNextColumn(); TableCells.Right(Gil(subtotal));
+        }
+        ImGui.TableNextRow();
+        ImGui.TableNextColumn(); Ui.Text("Total");
+        ImGui.TableNextColumn(); RightNumber(pieces);
+        ImGui.TableNextColumn();
+        ImGui.TableNextColumn(); TableCells.Right(Gil(gil));
     }
 
     private FleetTable<SalvageRow> SalvageTable => salvageTable ??= new FleetTable<SalvageRow>("salvage", plugin.Configuration, new List<FleetColumn<SalvageRow>>
@@ -55,7 +74,6 @@ public partial class MainWindow
             CharacterCell(s.Character, s.World);
             TrendButton("character", s.Cid.ToString(System.Globalization.CultureInfo.InvariantCulture), s.Character);
         }, s => s.Character, Locked: true),
-        new("account", "Account", s => Ui.Text(s.Account.Length > 0 ? s.Account : "—"), s => s.Account, Hidden: true),
         new("standard", "Standard Salvage", s => { RightNumber(s.Standard); SalvageBreakdown(s, true); }, s => s.Standard),
         new("extravagant", "Extravagant Salvage", s => { RightNumber(s.Extravagant); SalvageBreakdown(s, false); }, s => s.Extravagant),
         new("gil", "Value", s => GilCell(s.Gil), s => s.Gil),
@@ -106,7 +124,6 @@ public partial class MainWindow
     private FleetTable<IncomeRow> IncomeTable => incomeTable ??= new FleetTable<IncomeRow>("income", plugin.Configuration, new List<FleetColumn<IncomeRow>>
     {
         new("character", "Character", c => CharacterCell(c.Character, c.World), c => c.Character, Locked: true),
-        new("account", "Account", c => Ui.Text(c.Account.Length > 0 ? c.Account : "—"), c => c.Account, Hidden: true),
         new("subs", "Subs", c => RightNumber(c.Subs), c => c.Subs),
         new("salvage", "Salvage / day", c =>
         {
@@ -143,7 +160,8 @@ public partial class MainWindow
         }, c => Difference(c) ?? double.MinValue, c => Difference(c) == null),
         new("share", "Of expected", c =>
         {
-            if (Share(c) is not double sh) return;
+            // "—" with enough history but nothing expected (as the app's).
+            if (Share(c) is not double sh) { if (c.Enough) TableCells.Right("—", Dim); return; }
             var text = $"{SubRoutes.Round(sh * 100):0}%";
             if (sh < 0.75) TableCells.Right(text, Red); else if (sh < 0.9) TableCells.Right(text, Amber); else TableCells.Right(text);
         }, c => Share(c) ?? double.MinValue, c => Share(c) == null),
@@ -165,14 +183,14 @@ public partial class MainWindow
     private List<FleetColumn<FleetReader.VentureSummary>> VentureColumns(bool live) => new List<FleetColumn<FleetReader.VentureSummary>>
         {
             new("character", "Character", v => CharacterCell(v.Character, v.World), v => v.Character, Locked: true),
-            new("account", "Account", v => Ui.Text(v.Account.Length > 0 ? v.Account : "—"), v => v.Account, Hidden: true),
             new("retainers", "Retainers", v => RightNumber(v.Retainers), v => v.Retainers),
             new("rewards", "Rewards", v => RightNumber(v.Rewards), v => v.Rewards),
             new("perDay", "Vendor value / day", v => TableCells.Right(Gil(v.PerDay), Green), v => v.PerDay),
-            new("top", "Most valuable", v => Ui.Text(string.Join(", ", v.Top.Select(t => $"{ItemName(t.ItemId, false)} ×{Number(t.Quantity)}")))),
         }.Concat(live ? Universalis.Scopes.Select(s => new FleetColumn<FleetReader.VentureSummary>($"market{s}", $"{(s == "world" ? "World" : s == "dc" ? "DC" : "Region")} market / day",
             v => { if (VentureMarketOf(v.Cid, s) is double g) TableCells.Right(Gil(g), Green); else Colored(Dim, "—"); MarketCellHover(s); },
-            v => VentureMarketOf(v.Cid, s) ?? 0)) : Enumerable.Empty<FleetColumn<FleetReader.VentureSummary>>()).ToList();
+            v => VentureMarketOf(v.Cid, s) ?? 0)) : Enumerable.Empty<FleetColumn<FleetReader.VentureSummary>>())
+        // Most valuable last, after the market columns (as the app's).
+        .Append(new("top", "Most valuable", v => Ui.Text(string.Join(", ", v.Top.Select(t => $"{ItemName(t.ItemId, false)} ×{Number(t.Quantity)}"))))).ToList();
 
     private double? VentureMarketOf(long cid, string scope) =>
         ventureMarket != null && ventureMarket.TryGetValue(cid, out var byScope) && byScope.TryGetValue(scope, out var gil) ? gil : null;
@@ -237,10 +255,10 @@ public partial class MainWindow
                 new[] { T("Amber under 90% of expected, red under 75%.") }));
         // What the numbers mean, as the app's note.
         var withoutSubs = reader.Roster.Data?.Count(r => r.SubsBuilt == 0) ?? 0;
-        Ui.Wrapped($"Salvage: every piece that came into a character's bags or retainers over the last {income.WindowDays} days, at its vendor price (selling or moving it is not counted).");
-        if (income.KitCost > 0) Runs(T("Repairs: repair kits used at "), GilRun(income.KitCost), T(" each."));
-        else Ui.Wrapped("Repairs: repair kits used (set the repair kit price on the Supplies page" + (WithApp ? " (here or in the app)" : "") + " to count them).");
-        Ui.Wrapped("Expected: the subs' Current gil/day from the Subs page, for the routes they are on now." +
+        // One dim note, as the app's.
+        Note($"Salvage: every piece that came into a character's bags or retainers over the last {income.WindowDays} days, at its vendor price (selling or moving it is not counted). " +
+             (income.KitCost > 0 ? $"Repairs: repair kits used at {Gil(income.KitCost)} gil each. " : "Repairs: repair kits used (set the repair kit price on the Supplies page to count them). ") +
+             "Expected: the subs' Current gil/day from the Subs page, for the routes they are on now." +
                    (notEnough > 0 ? $" {notEnough} character{(notEnough == 1 ? " has" : "s have")} less than a day of salvage history." : "") +
                    (withoutSubs > 0 ? $" {withoutSubs} character{(withoutSubs == 1 ? "" : "s")} with no subs built {(withoutSubs == 1 ? "is" : "are")} left out." : ""));
         IncomeTable.DrawControls();
@@ -299,7 +317,6 @@ public partial class MainWindow
     private List<FleetColumn<LootSub>> LootSubColumns(bool live) => new List<FleetColumn<LootSub>>
         {
             new("character", "Character", s => { if (s.Character != null) CharacterCell(s.Character, s.World ?? ""); else Colored(Dim, "—"); }, s => s.Character ?? "", Locked: true),
-            new("account", "Account", s => Ui.Text(string.IsNullOrEmpty(s.Account) ? "—" : s.Account), s => s.Account ?? "", Hidden: true),
             new("sub", "Sub", s => Ui.Text(s.SubName ?? "—"), s => s.SubName ?? ""),
             new("route", "Route", s => Ui.Text(s.Route), s => s.Route),
             new("voyages", "Voyages", s => RightNumber(s.Voyages), s => s.Voyages),
@@ -373,12 +390,15 @@ public partial class MainWindow
         if (subs.Count == 0) Ui.Text("Nothing matches.");
         // Both tables as tall as their rows, the page scrolling (else the first takes all the height and By route can't be seen).
         else subTable.Draw(FleetOrder.Roster(subs, s => s.SortIndex ?? int.MaxValue, s => s.Character ?? ""), fitRows: true);
+        // Left out when no route matches (as the app's).
+        var routesShown = loot.Routes.Where(r => Matches(incomeFilter, r.Route)).ToList();
+        if (routesShown.Count == 0) return;
         Heading("By Route");
         Colored(Dim, "Each route's voyages, best gil a voyage first.");
         var routeTable = live ? lootRoutesLiveTable ??= new FleetTable<LootRoute>("lootRoutesLive", plugin.Configuration, LootRouteColumns(true))
                               : lootRoutesTable ??= new FleetTable<LootRoute>("lootRoutes", plugin.Configuration, LootRouteColumns(false));
         routeTable.DrawControls();
-        routeTable.Draw(loot.Routes.Where(r => Matches(incomeFilter, r.Route)).ToList(), fitRows: true);
+        routeTable.Draw(routesShown, fitRows: true);
     }
 
     private void DrawVentureIncome(IncomeRead income)

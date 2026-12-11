@@ -69,6 +69,11 @@ public partial class MainWindow
         reader.ReadIfDue(withLists: true); // the characters and FCs to choose from
         using var tabs = ImRaii.TabBar("##inventoryTabs");
         if (!tabs) return;
+        // Where Is It? first, as the app's.
+        using (var tab = ImRaii.TabItem("Where Is It?"))
+        {
+            if (tab) DrawWhereIsIt();
+        }
         using (var tab = ImRaii.TabItem("Character"))
         {
             if (tab) DrawCharacterInventory();
@@ -80,10 +85,6 @@ public partial class MainWindow
         using (var tab = ImRaii.TabItem("Fleet"))
         {
             if (tab) DrawFleetTotals();
-        }
-        using (var tab = ImRaii.TabItem("Where Is It?"))
-        {
-            if (tab) DrawWhereIsIt();
         }
     }
 
@@ -146,7 +147,7 @@ public partial class MainWindow
         var ids = inventoryCharacters.ToArray();
         var key = "characters:" + Ids(ids);
         reader.ReadHoldingsIfDue(key, "kind <> 'fc' AND container <> 2000", "owner_cid", ids.Cast<object>().ToList());
-        DrawHoldings(key, CharacterInventoryTable, characterHoldingsShown, rows => rows
+        DrawHoldings(key, "bags", CharacterInventoryTable, characterHoldingsShown, rows => rows
             .Where(h => !(plugin.Configuration.HideEquippedGear && h.Equipped))
             .OrderBy(h => h.SortIndex).ThenBy(h => h.Who).ThenBy(h => h.Kind == "retainer" ? 1 : 0).ThenBy(h => h.HireOrder)
             .ThenBy(h => FleetOrder.CharacterLocation(h)).ThenBy(h => ItemName(h.ItemId, h.Hq)).ToList(),
@@ -189,20 +190,21 @@ public partial class MainWindow
         var ids = inventoryFcs.ToArray();
         var key = "fcs:" + Ids(ids);
         reader.ReadHoldingsIfDue(key, "kind = 'fc' AND container BETWEEN 20000 AND 20004", "fc_id", ids.Cast<object>().ToList());
-        DrawHoldings(key, FcInventoryTable, fcHoldingsShown, rows => rows.OrderBy(h => h.Who).ThenBy(h => h.Container).ThenBy(h => ItemName(h.ItemId, h.Hq)).ToList(),
+        DrawHoldings(key, "chests", FcInventoryTable, fcHoldingsShown, rows => rows.OrderBy(h => h.Who).ThenBy(h => h.Container).ThenBy(h => ItemName(h.ItemId, h.Hq)).ToList(),
             " The chest may be empty, or Allagan Tools hasn't seen it yet: it only knows a Free Company chest once it has been opened in the game.",
             fcInventoryAggregate ? fcAggregateShown : null);
     }
 
     // What the Inventory page read for key, or why not yet.
     // emptyNote: said after "Nothing held." (the FC chests: why one may be empty, as the app).
-    private void DrawHoldings(string key, FleetTable<HoldingRow> table, Memo<List<HoldingRow>> shown, Func<IEnumerable<HoldingRow>, List<HoldingRow>> order, string emptyNote = "",
+    // what: "bags" or "chests", for the error ("Couldn't load these bags: ...", as the app's).
+    private void DrawHoldings(string key, string what, FleetTable<HoldingRow> table, Memo<List<HoldingRow>> shown, Func<IEnumerable<HoldingRow>, List<HoldingRow>> order, string emptyNote = "",
         Memo<List<ItemTotalRow>>? aggregate = null)
     {
         if (reader.HoldingsKey != key || reader.Holdings.Data == null)
         {
-            if (reader.HoldingsKey == key && reader.Holdings.Error != null) Colored(Amber, reader.Holdings.Error);
-            else Ui.Text("Reading...");
+            if (reader.HoldingsKey == key && reader.Holdings.Error != null) Colored(Amber, $"Couldn't load these {what}: {reader.Holdings.Error}");
+            else Ui.Text("Loading...");
             return;
         }
         ReadLine(reader.Holdings, FleetReader.ListsEvery);
@@ -245,24 +247,42 @@ public partial class MainWindow
 
     private const int WhereIsItLimit = 50;
 
+    // Where Is It?'s columns, as the app's (only for the Columns list: the rows are drawn below, one table per item).
+    private FleetTable<ItemPlace>? whereColumns;
+    private FleetTable<ItemPlace> WhereColumns => whereColumns ??= new FleetTable<ItemPlace>("whereIsIt", plugin.Configuration, new List<FleetColumn<ItemPlace>>
+    {
+        new("who", "Character / FC", _ => { }, Locked: true),
+        new("where", "Where", _ => { }),
+        new("qty", "Quantity", _ => { }),
+    });
+    // The column every item's table is sorted by (a heading clicked in any of them), as the app's one sort for all.
+    private (string Key, bool Ascending)? whereSort;
+
     private void DrawWhereIsIt()
     {
         reader.ReadHeldItemsIfDue();
-        ImGui.SetNextItemWidth(260 * ImGuiHelpers.GlobalScale);
-        ImGui.InputText("Item name##whereIsIt", ref whereIsItSearch, 64);
+        ImGui.SetNextItemWidth(280 * ImGuiHelpers.GlobalScale);
+        ImGui.InputTextWithHint("##whereIsIt", "Item name, e.g. Cobalt Ingot", ref whereIsItSearch, 64);
         ImGui.SameLine();
         Ui.Checkbox("Group by account##whereIsIt", ref whereByAccount);
         HideEquippedBox();
+        ImGui.SameLine();
+        WhereColumns.ColumnsButton();
         var held = reader.HeldItems.Data;
-        if (reader.HeldItems.Error != null) Colored(Amber, reader.HeldItems.Error);
         var term = whereIsItSearch.Trim();
+        if (term.Length >= 2 && held == null && reader.HeldItems.Error == null)
+        {
+            ImGui.SameLine();
+            Colored(Dim, "Searching...");
+        }
+        if (reader.HeldItems.Error != null) Colored(Amber, $"Search failed: {reader.HeldItems.Error}");
         if (term.Length < 2)
         {
             Ui.Wrapped("Type at least two letters of an item's name to see every place the fleet holds it: bags, saddlebags, " +
                               "armoury, retainers (and what they have for sale) and the Free Company chests. HQ copies count with the normal ones.");
             return;
         }
-        if (held == null) { Ui.Text("Reading..."); return; }
+        if (held == null) return;
 
         // Which held items match, by their names in the game's files.
         var matches = whereMatches.Get(() => held.Select(id => (Id: id, Name: GameNames.Item(id)))
@@ -275,11 +295,10 @@ public partial class MainWindow
         reader.ReadHoldingsIfDue(key, "NOT money", "item_id", ids.Cast<object>().ToList());
         if (reader.HoldingsKey != key || reader.Holdings.Data == null)
         {
-            if (reader.HoldingsKey == key && reader.Holdings.Error != null) Colored(Amber, reader.Holdings.Error);
-            else Ui.Text("Reading...");
+            if (reader.HoldingsKey == key && reader.Holdings.Error != null) Colored(Amber, $"Search failed: {reader.Holdings.Error}");
+            else Colored(Dim, "Searching...");
             return;
         }
-        if (more) Colored(Dim, $"The first {WhereIsItLimit} items that match; type more of the name to narrow it down.");
 
         using var child = ImRaii.Child("##whereResults", System.Numerics.Vector2.Zero, false);
         if (!child.Success) return;
@@ -294,28 +313,42 @@ public partial class MainWindow
                 : all;
             return (all, items, WhereWidths(stacks, all));
         }, stacks, plugin.Configuration.HideEquippedGear, ImGui.GetFontSize());
+        var shown = WhereColumns.Shown().Select(c => c.Key).ToList();
         TableExportUi.Button("whereIsIt", "Where is it", () =>
         {
-            var rows = new List<List<string>> { new() { "Item", "Character / FC", "World", "Where", "Quantity" } };
+            var heads = new Dictionary<string, string> { ["who"] = "Character / FC", ["where"] = "Where", ["qty"] = "Quantity" };
+            var rows = new List<List<string>> { new[] { "Item" }.Concat(shown.Select(k => heads[k])).ToList() };
             foreach (var item in items)
                 foreach (var p in item.Places)
-                    rows.Add(new List<string> { item.Name, WhoText(p), p.World, p.Where, p.Quantity.ToString("N0", CultureInfo.CurrentCulture) });
+                    rows.Add(new[] { item.Name }.Concat(shown.Select(k => k == "who" ? $"{WhoText(p)}{(p.World.Length > 0 ? $" ({p.World})" : "")}" : k == "where" ? p.Where
+                        : p.Quantity.ToString("N0", CultureInfo.CurrentCulture))).ToList());
             return rows;
         });
         if (items.Count == 0) Ui.Text("Only equipped gear matches.");
         foreach (var item in items)
         {
-            if (!ImGui.CollapsingHeader($"{item.Name}: {item.Total:N0}##where{item.ItemId}", ImGuiTreeNodeFlags.DefaultOpen)) continue;
+            // "Cobalt Ingot   1,234 in 5 places", as the app's.
+            if (!ImGui.CollapsingHeader($"{item.Name}   {item.Total:N0} in {item.Places.Count} place{(item.Places.Count == 1 ? "" : "s")}##where{item.ItemId}", ImGuiTreeNodeFlags.DefaultOpen)) continue;
             var groups = whereByAccount ? FleetOrder.ByAccount(item.Places, p => p.Account) : new List<(string, List<ItemPlace>)> { ("", item.Places) };
-            using var table = Ui.Table($"##whereTable{item.ItemId}", 4, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg);
+            using var table = Ui.Table($"##whereTable{item.ItemId}|{string.Join(",", shown)}", shown.Count, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.Sortable | ImGuiTableFlags.SortTristate);
             if (!table) continue;
             // The same widths in every item's table (from the widest text in all of them), so the columns line up.
-            Ui.SetupColumn("Character / FC", ImGuiTableColumnFlags.WidthFixed, widths[0]);
-            Ui.SetupColumn("World", ImGuiTableColumnFlags.WidthFixed, widths[1]);
-            Ui.SetupColumn("Where", ImGuiTableColumnFlags.WidthFixed, widths[2]);
-            Ui.SetupColumn("Quantity", ImGuiTableColumnFlags.WidthStretch);
+            foreach (var k in shown)
+            {
+                var flags = whereSort is { } ws && ws.Key == k ? (ws.Ascending ? ImGuiTableColumnFlags.DefaultSort | ImGuiTableColumnFlags.PreferSortAscending : ImGuiTableColumnFlags.DefaultSort | ImGuiTableColumnFlags.PreferSortDescending) : ImGuiTableColumnFlags.None;
+                if (k == "who") Ui.SetupColumn("Character / FC", ImGuiTableColumnFlags.WidthFixed | flags, widths[0]);
+                else if (k == "where") Ui.SetupColumn("Where", ImGuiTableColumnFlags.WidthFixed | flags, widths[2]);
+                else Ui.SetupColumn("Quantity", ImGuiTableColumnFlags.WidthStretch | flags);
+            }
             Ui.HeadersRow();
-            foreach (var (label, places) in groups)
+            var specs = ImGui.TableGetSortSpecs();
+            if (specs.SpecsDirty)
+            {
+                whereSort = specs.SpecsCount > 0 && specs.Specs.ColumnIndex < shown.Count && specs.Specs.SortDirection != ImGuiSortDirection.None
+                    ? (shown[specs.Specs.ColumnIndex], specs.Specs.SortDirection != ImGuiSortDirection.Descending) : null;
+                specs.SpecsDirty = false;
+            }
+            foreach (var (label, unsorted) in groups)
             {
                 if (whereByAccount)
                 {
@@ -324,20 +357,26 @@ public partial class MainWindow
                     Ui.SetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetColorU32(ImGuiCol.TableHeaderBg));
                     Ui.Text(label);
                 }
+                IEnumerable<ItemPlace> places = unsorted;
+                if (whereSort is { } sort)
+                {
+                    Func<ItemPlace, IComparable> by = sort.Key == "who" ? p => p.Who : sort.Key == "where" ? p => p.Where : p => p.Quantity;
+                    places = sort.Ascending ? places.OrderBy(by) : places.OrderByDescending(by);
+                }
                 foreach (var p in places)
                 {
                     Ui.NextRow();
-                    Ui.NextColumn();
-                    Ui.Text(WhoText(p));
-                    Ui.NextColumn();
-                    Ui.Text(p.World);
-                    Ui.NextColumn();
-                    Ui.Text(p.Where);
-                    Ui.NextColumn();
-                    Ui.Text(p.Quantity.ToString("N0", CultureInfo.CurrentCulture));
+                    foreach (var k in shown)
+                    {
+                        Ui.NextColumn();
+                        if (k == "who") CharacterCell(WhoText(p), p.World);
+                        else if (k == "where") Ui.Text(p.Where);
+                        else Ui.Text(p.Quantity.ToString("N0", CultureInfo.CurrentCulture));
+                    }
                 }
             }
         }
+        if (more) Colored(Dim, $"The first {WhereIsItLimit} items that match; type more of the name to narrow it down.");
     }
 
     private static string WhoText(ItemPlace p) => p.Kind == "fc" ? $"{p.Who} (FC)" : p.Who;
@@ -355,7 +394,7 @@ public partial class MainWindow
         var w = new[] { Width("Character / FC"), Width("World"), Width("Where") };
         foreach (var p in items.SelectMany(i => i.Places))
         {
-            w[0] = Math.Max(w[0], Math.Max(Width(WhoText(p)), Width(p.Account.Length > 0 ? p.Account : "Ungrouped")));
+            w[0] = Math.Max(w[0], Math.Max(Width($"{WhoText(p)} {p.World}"), Width(p.Account.Length > 0 ? p.Account : "Ungrouped")));
             w[1] = Math.Max(w[1], Width(p.World));
             w[2] = Math.Max(w[2], Width(p.Where));
         }

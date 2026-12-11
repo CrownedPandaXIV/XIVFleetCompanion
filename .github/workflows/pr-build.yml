@@ -153,3 +153,20 @@ jobs:
         FLEET_TEST_DB: Host=localhost;Username=postgres;Password=postgres;Database=postgres
         FLEET_TEST_DB2: Host=localhost;Port=5433;Username=postgres;Password=postgres;Database=postgres
       run: dotnet run --project tests/FleetWriterTests
+
+
+  # The plugin's text against the app's (v2), so the two say the same things. The check and its list of accepted
+  # differences live in the app repository: tests/parity/README.md there.
+  parity:
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v5
+    - uses: actions/checkout@v5
+      with:
+        repository: CrownedPandaXIV/XIVFleetCompanion-App
+        ref: v2
+        path: app
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 22
+    - run: node app/tests/parity/parity.js --app app --plugin .

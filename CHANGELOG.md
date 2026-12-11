@@ -3,6 +3,37 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.19 - 2026-12-11
+
+### Changed
+- **Backups, Database tools and the fleet file backups matched to the app:** the same order, labels, notes and
+  buttons. Backups: "Backups of the shared database", daily checkbox first, Backup folder and Second copy with
+  Browse..., Undo changes, Back up now, and Restore with the app's warning. Database tools: New database, Move the
+  database here (checks by itself), Let other PCs connect, Leftovers (with a confirm before removing), "Connect
+  another PC" (renamed from "What another PC needs"), Found a problem? and Remove everything use the app's wording.
+  Fleet file: "Backed up as X.", and an Open the folder button.
+
+## 2.7.18 - 2026-12-11
+
+### Changed
+- **Matched to the app across every page (parity review):** where the two said or showed something differently, both
+  now use the clearer of the two. In the plugin:
+  - Subs pages: Supplies per-day numbers, FC credits as summary cards, Salvage breakdown as a table in the hover,
+    Parts tables (Due column with Look ahead only, Look ahead above the tabs, amber counts), Sub Rules as a sortable
+    table with "Not saved yet" and an All characters picker with search, Shopping List keeps the last list when an
+    update fails.
+  - Gil & Market: "Up for at least [N] days" with Save. Income: one note, "—" where nothing is expected, Most valuable
+    after the market columns, By Route only when a route matches.
+  - Summary: "Loading..." and "Needs Attention". Character Roster: notes above the table, "No rows found.".
+  - Inventory: Where Is It? first, sortable, with Columns and the character's world; "Searching...", "Search failed".
+  - Trends: change shown as "(+12.5%)" in colour, "Time span" and "View" labels, "Loading...".
+  - Settings: Warnings with Save, Undo changes and "Not saved yet", repair kits and ceruleum on one row; the
+    colour-blind explanation shown under the box; "Loading..." while reading.
+  - Fight Club import: "Columns found in the file" shows "(none)" when empty, "—" for blanks.
+  - Credits on the Status page as the app's: "couldn't work without these plugins", one line per plugin.
+  - Tables no longer offer Account twice in Columns (the master list's Account stays).
+  - Hovers end with a full stop.
+
 ## 2.7.17 - 2026-12-11
 
 ### Changed

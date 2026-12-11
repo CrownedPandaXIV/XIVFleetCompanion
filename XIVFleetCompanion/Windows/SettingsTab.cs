@@ -302,8 +302,8 @@ public class SettingsTab : IDisposable
             configuration.ColourBlindStatus = colourBlind;
             configuration.Save();
         }
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Blue for fine, yellow for a look, orange-red for urgent, in place of green, amber and red: told apart with every common kind of colour blindness. Gil, addresses, Free Companies and classes are then in plain text.");
+        // A dim line under the box, as the app's.
+        Ui.Disabled("Blue for fine, yellow for a look, orange-red for urgent, in place of green, amber and red: told apart with every common kind of colour blindness. Gil, addresses, Free Companies and classes are then in plain text.");
 
         ImGui.Spacing();
         DrawCharacters();
