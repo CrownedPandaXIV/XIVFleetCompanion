@@ -3,6 +3,16 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.17 - 2026-12-11
+
+### Changed
+- **More matched to the app (parity audit):**
+  - Supplies: "Use over the last [N days]", and no hovers on it or on "Buy enough for".
+  - Income: no hover on "Income over the last".
+  - Parts, Sub Rules: no note above the table.
+  - Shopping List: no hover on Copy as Text.
+  - Subs, Repair in: before a workshop reading, the hover says "the plugin reads them while…", as the app's.
+
 ## 2.7.16 - 2026-12-10
 
 ### Changed

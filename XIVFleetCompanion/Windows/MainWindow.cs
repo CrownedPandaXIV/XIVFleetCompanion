@@ -1104,7 +1104,7 @@ public partial class MainWindow : Window, IDisposable
         if (due == null)
         {
             Colored(Dim, "—");
-            Hover("No workshop reading of this sub's parts yet (they are read while a character is in the Free Company's workshop).");
+            Hover("No workshop reading of this sub's parts yet (the plugin reads them while a character is in the Free Company's workshop).");
             return;
         }
         var when = DateTimeOffset.FromUnixTimeMilliseconds((long)(due.ReadAt * 1000)).LocalDateTime.ToString("d MMM HH:mm", System.Globalization.CultureInfo.CurrentCulture);

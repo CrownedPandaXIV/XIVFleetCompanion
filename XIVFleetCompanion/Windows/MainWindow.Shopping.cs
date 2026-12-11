@@ -393,7 +393,6 @@ public partial class MainWindow
             shoppingCopied = true;
             shoppingCopiedAt = DateTime.UtcNow;
         }
-        Hover("The list as plain text, to paste somewhere.");
         if (shoppingWorking)
         {
             ImGui.SameLine(0, ImGui.CalcTextSize("    ").X);
