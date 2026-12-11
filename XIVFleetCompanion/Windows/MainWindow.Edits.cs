@@ -114,7 +114,6 @@ public partial class MainWindow
             return;
         }
         EditLine();
-        Colored(Dim, "The build each sub should have from a rank: for some slots and maybe one character. A sub with Fight Club builds ticked (Subs page) follows Fight Club's builds from rank 85 instead." + (WithApp ? " Changes are saved for the app too." : ""));
         var characters = parts.Inputs.Characters.OrderBy(c => c.SortIndex ?? int.MaxValue).ThenBy(c => c.Name, StringComparer.Ordinal).ToList();
         var rules = parts.Inputs.Rules.OrderBy(r => r.Rank).ThenBy(r => r.Id).Select(DraftOf).Concat(newRules).ToList();
         if (ImGui.Button("Add Rule##subRules")) newRules.Add(new RuleDraft());
@@ -368,7 +367,6 @@ public partial class MainWindow
                     if (Ui.Selectable($"{d} days", d == current) && d != current)
                         reader.Edit("the Income window", c => FleetEdits.SaveIncomeWindow(c, d));
         }
-        Hover("How many days the Income page (and its loot per voyage) counts" + (WithApp ? ", for the app too." : "."));
         if (!EditLineShown) return;
         ImGui.SameLine();
         EditLine();
@@ -379,12 +377,11 @@ public partial class MainWindow
     private int restockDraft = -1;
     private int restockShown = -1;
 
-    // On its own line, each label before what it sets: "Use per day measured over [14 days] · Buy enough for [14] days [Save]".
+    // On its own line, each label before what it sets: "Use over the last [14 days] · Buy enough for [14] days [Save]".
     private void SupplyDaysEditor(int window, int target)
     {
         ImGui.AlignTextToFramePadding();
-        Ui.Text("Use per day measured over");
-        Hover("How many days back the use per day is measured" + (WithApp ? ", for the app too." : "."));
+        Ui.Text("Use over the last");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(100 * ImGuiHelpers.GlobalScale);
         using (var combo = Ui.Combo("##supplyWindow", $"{window} days"))
@@ -398,7 +395,6 @@ public partial class MainWindow
         Colored(Dim, "·");
         ImGui.SameLine();
         Ui.Text("Buy enough for");
-        Hover($"The To buy column: enough supplies to last this many days (1 to {FleetEdits.MaxRestockDays})" + (WithApp ? ", for the app too." : "."));
         // The box follows what was read until it's changed here.
         if (restockShown != target) { restockShown = target; restockDraft = target; }
         ImGui.SameLine();
