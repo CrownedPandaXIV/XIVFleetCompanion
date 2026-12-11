@@ -30,7 +30,7 @@ public partial class MainWindow
     private bool setupSameNetwork;
     private string setupMaster = "";
     private string setupDatabase = "fleet";
-    private string setupUser = "fleetapp";
+    private string setupUser = "fleet_app";
     private string setupAppPassword = "";
     private int setupPort = 5432;
 
@@ -43,13 +43,17 @@ public partial class MainWindow
     private List<DatabaseAdmin.Leftover>? leftovers;
     private bool postgresRemovable;
     private string newDatabase = "fleet";
-    private string newUser = "fleetapp";
+    private string newUser = "fleet_app";
     private string newPassword = "";
 
     // Remove everything.
     private bool removeBackup = true;
     private string removeBackupFolder = "";
-    private bool removeTailscale = true;
+    private bool removeTailscale;
+    private string moveRepeat = "";
+    private DatabaseAdmin.Leftover? leftoverToRemove;
+    private bool removePostgresAsked;
+    private int connectChoice;
     private string removeConfirm = "";
     private DatabaseAdmin.RemovalPlan? removalPlan;
     // The plan is worked out on its own (not as a tool job, which would wipe another job's steps and result), once per
@@ -206,7 +210,10 @@ public partial class MainWindow
         // ---- A new database ----
         if (!fileOnly && pgHere && ImGui.TreeNode("New database on this PC"))
         {
-            Ui.Wrapped("Makes a database and its own login in this PC's PostgreSQL, using its administrator login (the master password is only used for this and never saved), then uses it.");
+            // As the app's Setup Help → New database on this PC.
+            Ui.Wrapped("For the PC that has PostgreSQL installed and no fleet database yet. This makes the database and its own login, then connects " +
+                       "to it instead of anything entered in the database settings. You need PostgreSQL's master password (for its \"postgres\" login), " +
+                       "chosen when PostgreSQL was installed; it's only used for this and isn't saved.");
             Password("PostgreSQL's master password##newMaster", ref adminPassword, 220 * scale);
             ImGui.SetNextItemWidth(100 * scale); Ui.InputInt("Port##newPort", ref localPort, 0);
             ImGui.SetNextItemWidth(160 * scale); ImGui.InputText("Database name##newDb", ref newDatabase, 63);
@@ -214,7 +221,8 @@ public partial class MainWindow
             Password("Its password##newPassword", ref newPassword, 220 * scale);
             ImGui.SameLine();
             if (ImGui.SmallButton("Suggest one##newSuggest")) newPassword = WindowsSetup.SuggestPassword();
-            if (ImGui.Button("Make it and use it"))
+            Note("Its password is what you'll type on your other PCs, in the app and in the plugin, so pick one you can find again (at least 8 characters).");
+            if (ImGui.Button("Create database"))
             {
                 var (db, user, pw, master, port) = (newDatabase.Trim(), newUser.Trim(), newPassword, adminPassword, localPort);
                 StartTool("new", async () =>
@@ -224,7 +232,7 @@ public partial class MainWindow
                     if (await DatabaseAdmin.CreateDatabase(admin, db, user, pw) is { } why) return (false, why);
                     plugin.UseConnection(new DatabaseAdmin.Connection("localhost", port, db, user, pw));
                     settings.LoadSavedCredential();
-                    return (true, $"\"{db}\" is made, and this PC uses it. The plugin sets up its tables at the next sync.");
+                    return (true, $"Created \"{db}\". This PC now uses it, and the plugin sets up its tables at the next sync.");
                 });
             }
             ToolProgress("new");
@@ -236,29 +244,57 @@ public partial class MainWindow
         if (plugin.Configuration.FleetStore == FleetStoreChoice.SharedDatabase && saved != null && !WindowsSetup.IsThisPc(saved.Host, Addresses())
             && ImGui.TreeNode("Move the database to this PC"))
         {
-            Ui.Wrapped($"Copies the database from {saved.Host} to this PC, checks every table, then sends every PC and app here. Until that last step, anything that goes wrong puts everything back; the old database is never deleted. " +
-                       "The plugins pause on their own, but close the app on your other PCs first: a change made in it during the move isn't copied.");
+            // As the app's Setup Help → Move the database to this PC.
+            Colored(Dim, "For when the database should live on this PC instead of the one it's on now, for example a new PC replacing it. Your other PCs switch over by themselves.");
+            Ui.Wrapped($"This copies the database {saved.Database} from {saved.Host} to this PC. Then every app and plugin switches to this PC by itself, at its next refresh or sync, " +
+                       $"with the same username and password. The database on {saved.Host} is left as it is, so if anything goes wrong, nothing is lost.");
+            if (moveChecked == null && !toolBusy)
+            {
+                moveChecked = (false, "Checking the database and your PCs...", new List<string>(), new List<string>(), 0);
+                StartTool("move", async () =>
+                {
+                    moveChecked = await DatabaseAdmin.CheckOld(saved, new DatabaseAdmin.MoveDeps { IsThisPc = h => WindowsSetup.IsThisPc(h, Addresses()) });
+                    return (moveChecked.Value.Ok, moveChecked.Value.Ok ? "Everything's ready to move." : moveChecked.Value.Error);
+                });
+            }
             var (ts, home) = WindowsSetup.PcAddresses(Addresses());
             var choices = (WindowsSetup.IsTailscaleAddress(saved.Host) || home.Count == 0 ? ts.Concat(home) : home.Concat(ts)).ToList();
             if (moveAddress.Length == 0 && choices.Count > 0) moveAddress = choices[0];
             ImGui.SetNextItemWidth(200 * scale);
-            using (var combo = Ui.Combo("Address other PCs use to reach this one##moveAddress", moveAddress.Length > 0 ? moveAddress : "—"))
+            ImGui.AlignTextToFramePadding();
+            Ui.Text("Your other PCs reach this one at");
+            ImGui.SameLine();
+            using (var combo = Ui.Combo("##moveAddress", moveAddress.Length > 0 ? moveAddress : "—"))
                 if (combo)
                     foreach (var a in choices)
                         if (Ui.Selectable($"{a} ({(WindowsSetup.IsTailscaleAddress(a) ? "Tailscale" : "home network")})", a == moveAddress)) moveAddress = a;
-            if (!pgHere) Ui.Checkbox($"Install {WindowsSetup.Postgres.Name} here first", ref moveInstall);
-            else moveInstall = false;
-            Password(moveInstall ? "Choose PostgreSQL's master password##moveMaster" : "This PC's PostgreSQL master password##moveMaster", ref adminPassword, 220 * scale);
-            ImGui.SetNextItemWidth(100 * scale); Ui.InputInt("Port here##movePort", ref localPort, 0);
-            if (ImGui.Button("Check first"))
-                StartTool("move", async () =>
-                {
-                    moveChecked = await DatabaseAdmin.CheckOld(saved, new DatabaseAdmin.MoveDeps { IsThisPc = h => WindowsSetup.IsThisPc(h, Addresses()) });
-                    return (moveChecked.Value.Ok, moveChecked.Value.Ok ? "Everything is ready to move." : moveChecked.Value.Error);
-                });
-            ImGui.SameLine();
-            if (ImGui.Button("Move it to this PC"))
+            if (choices.Count == 0) Colored(Amber, "This PC has no Tailscale or home network address. Set up Tailscale first (Set up this PC).");
+            // PostgreSQL isn't here: it's downloaded and installed, with a master password chosen now (as the app).
+            moveInstall = !pgHere;
+            if (moveInstall)
             {
+                Note($"PostgreSQL isn't on this PC yet, so {WindowsSetup.Postgres.Name} (about 350 MB) is downloaded and installed. Choose a master password for it. " +
+                     "Keep it somewhere safe: it's only needed for jobs like this one, and isn't saved.");
+                Password("Master password##moveMaster", ref adminPassword, 220 * scale);
+                Password("Again##moveRepeat", ref moveRepeat, 220 * scale);
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Suggest one##moveSuggest")) adminPassword = moveRepeat = WindowsSetup.SuggestPassword();
+            }
+            else
+            {
+                Password("PostgreSQL's master password on this PC##moveMaster", ref adminPassword, 220 * scale);
+                ImGui.SetNextItemWidth(100 * scale); Ui.InputInt("Port##movePort", ref localPort, 0);
+                Colored(Dim, "Chosen when PostgreSQL was installed here. Only used for this.");
+            }
+            if (moveChecked is { Ok: false } && !toolBusy && ImGui.Button("Check again##moveRecheck")) moveChecked = null;
+            var moveReady = moveChecked is { Ok: true } && moveAddress.Length > 0 && adminPassword.Length > 0 && (!moveInstall || moveRepeat.Length > 0);
+            using (ImRaii.Disabled(!moveReady))
+            {
+            if (ImGui.Button(toolBusy && toolJob == "move" ? "Moving..." : "Move the database here"))
+            {
+                if (moveInstall && adminPassword != moveRepeat) { toolJob = "move"; toolOk = false; toolResult = "The two master passwords don't match."; }
+                else
+                {
                 var (address, port, master, install) = (moveAddress, localPort, adminPassword, moveInstall);
                 StartTool("move", async () =>
                 {
@@ -273,9 +309,17 @@ public partial class MainWindow
                     toolSteps.AddRange(DatabaseAdmin.MoveSteps(install));
                     var r = await DatabaseAdmin.MoveToThisPc(saved, address, port, "postgres", master, install, deps, toolSteps, () => { },
                         c => { plugin.UseConnection(c); settings.LoadSavedCredential(); });
-                    return (r.Ok, r.Ok ? $"Moved. Every PC and app switches to {r.To} at its next sync or refresh." : r.Error);
+                    if (r.Ok) moveRepeat = "";
+                    return (r.Ok, r.Ok ? $"Moved. This PC now uses the database here. Your other PCs switch to {r.To} by themselves at their next refresh or sync; the PCs page shows which have. " +
+                                         $"Turn on daily backups here (Backups of the shared database), and turn them off on {saved.Host}, since this PC has the data now. " +
+                                         $"The old database stays on {saved.Host}, unused. Once every PC has switched, you can remove it there: Database tools → Leftovers from moving the database." : r.Error);
                 });
+                }
             }
+            }
+            Colored(Dim, toolBusy && toolJob == "move"
+                ? "This takes a few minutes, longer for a big database. Keep the game open. The plugins pause while the copy is made and catch up afterwards."
+                : "The plugins pause on their own while the copy is made, but close the app on your other PCs first: a change made in it during the move isn't copied.");
             if (moveChecked is { } mc && toolJob == "move" && !toolBusy)
             {
                 foreach (var b in mc.Blocking) using (ImRaii.PushColor(ImGuiCol.Text, Amber)) Ui.Wrapped(b);
@@ -289,9 +333,11 @@ public partial class MainWindow
         if (!fileOnly && pgHere && ImGui.TreeNode("Let other PCs connect"))
         {
             var ranges = WindowsSetup.RangesToAllow(Addresses());
-            Ui.Wrapped($"Sets this PC's PostgreSQL to let in your Tailscale PCs and this PC's home network ({string.Join(", ", ranges)}), with the password, and opens Windows Firewall for its port to those only. Copies of PostgreSQL's settings are kept first.");
+            // As the app's Setup Help → Let other PCs connect.
+            Ui.Wrapped("This sets PostgreSQL on this PC to let in your Tailscale PCs and this home network (always with the password), opens Windows Firewall " +
+                       "for it, and restarts PostgreSQL, which takes a few seconds. Windows asks for permission first. Copies of PostgreSQL's two settings files are kept next to them.");
             ImGui.SetNextItemWidth(100 * scale); Ui.InputInt("Port##connectPort", ref localPort, 0);
-            if (ImGui.Button("Let other PCs connect (Windows asks for permission)"))
+            if (ImGui.Button(toolBusy && toolJob == "connect" ? "Working..." : "Let other PCs connect"))
             {
                 var port = localPort;
                 StartTool("connect", async () =>
@@ -299,7 +345,7 @@ public partial class MainWindow
                     if (DatabaseAdmin.PortProblem(port) is { } badPort) return (false, badPort);
                     var r = await WindowsSetup.RunElevated(new[] { new WindowsSetup.Step("openConnections", Port: port, Ranges: ranges) }, false, _ => { });
                     if (r.Results is not { Count: > 0 } results) return (false, r.Error);
-                    return (results[0].Ok, results[0].Ok ? $"Other PCs can connect. {string.Join(". ", results[0].Changed)}" : results[0].Message);
+                    return (results[0].Ok, results[0].Ok ? $"Done. {(results[0].Changed.Count > 0 ? string.Join(". ", results[0].Changed) + "." : "Everything was already set up.")}" : results[0].Message);
                 });
             }
             ToolProgress("connect");
@@ -309,12 +355,15 @@ public partial class MainWindow
         // ---- Leftovers from moving the database ----
         if (pgHere && ImGui.TreeNode("Leftovers from moving the database"))
         {
-            Ui.Wrapped("What a move leaves in this PC's PostgreSQL: the copy that was here under the same name, or the copy left when the database moved away. The database in use is never one.");
-            Password("PostgreSQL's master password##leftMaster", ref adminPassword, 220 * scale);
+            // As the app's Setup Help → Leftovers from moving the database.
+            Ui.Wrapped("Moving the database leaves a copy behind: the one on the PC it moved away from, and on the PC it moved to, a database that was already " +
+                       "there under the same name (kept as \"..._before_move_...\"). Neither is used. Type PostgreSQL's master password on this PC to look for them. " +
+                       "The database in use is never listed.");
+            Password("Master password##leftMaster", ref adminPassword, 220 * scale);
             ImGui.SetNextItemWidth(100 * scale); Ui.InputInt("Port##leftPort", ref localPort, 0);
             var current = saved != null && WindowsSetup.IsThisPc(saved.Host, Addresses()) ? saved.Database : null;
             Func<string, Task<Npgsql.NpgsqlConnection>> connectTo = name => DatabaseAdmin.Open("localhost", localPort, name, "postgres", adminPassword, 5);
-            if (ImGui.Button("Find them"))
+            if (ImGui.Button("Look for leftovers"))
             {
                 var (port, master) = (localPort, adminPassword);
                 StartTool("leftovers", async () =>
@@ -324,55 +373,117 @@ public partial class MainWindow
                     var (found, others) = await DatabaseAdmin.FindLeftovers(admin, connectTo, current);
                     leftovers = found;
                     postgresRemovable = DatabaseAdmin.PostgresRemovable(others, WindowsSetup.ReadInstalled(SharedBackups.Folder), port, current);
-                    return (true, found.Count == 0 ? "No leftovers here." : $"{found.Count} found.");
+                    return (true, found.Count == 0 ? "Nothing left over from a move on this PC." : "");
                 });
             }
             foreach (var l in leftovers ?? new List<DatabaseAdmin.Leftover>())
             {
-                Ui.Text($"{l.Name}: {(l.Kind == "kept" ? "the copy that was here before a move" : $"left here when it moved to {l.MovedTo}")}, {l.Bytes / 1048576.0:0} MB");
-                if (l.Kind == "moved-away" && ImGui.IsItemHovered())
-                    ImGui.SetTooltip("A PC that was off during the move finds the new address through this copy. Remove it only once every PC" +
-                                     (l.Pcs is { Count: > 0 } pcs ? $" that used it ({string.Join(", ", pcs)})" : "") +
-                                     " has synced since the move: the PCs page shows when each last did.");
+                Ui.Text($"{l.Name} ({Math.Max(1, Math.Round(l.Bytes / 1048576.0)):0} MB): {(l.Kind == "kept" ? "the copy that was here when the database moved here" : $"left here when the database moved to {l.MovedTo}")}");
                 ImGui.SameLine();
-                if (ImGui.SmallButton($"Remove##left{l.Name}"))
-                {
-                    var (port, master, name) = (localPort, adminPassword, l.Name);
-                    StartTool("leftovers", async () =>
-                    {
-                        await using var admin = await DatabaseAdmin.Open("localhost", port, "postgres", "postgres", master, 5);
-                        var why = await DatabaseAdmin.RemoveLeftover(admin, name, connectTo, current);
-                        leftovers = leftovers?.Where(x => x.Name != name).ToList();
-                        return (why == null, why ?? $"\"{name}\" is removed.");
-                    });
-                }
+                if (ImGui.SmallButton($"Remove##left{l.Name}")) leftoverToRemove = l;
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Remove this unused copy");
             }
             if (postgresRemovable && leftovers is { Count: 0 })
             {
-                if (ImGui.Button("Remove PostgreSQL too (Windows asks for permission)"))
+                Ui.Wrapped("Only leftovers are in PostgreSQL on this PC, and it was installed for XIV Fleet Companion, so PostgreSQL itself can go too. The plugin stays.");
+                if (ImGui.Button("Remove PostgreSQL from this PC")) removePostgresAsked = true;
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Uninstall PostgreSQL and its databases");
+            }
+            // Removing asks first, as the app's.
+            if (leftoverToRemove != null) ImGui.OpenPopup("removeLeftover");
+            using (var popup = ImRaii.Popup("removeLeftover"))
+            {
+                var open = (bool)popup;
+                if (open && leftoverToRemove is { } l)
                 {
-                    var port = localPort;
-                    StartTool("leftovers", async () =>
+                    Ui.Wrapped($"This deletes the unused copy \"{l.Name}\" from this PC's PostgreSQL. It can't be undone.");
+                    Ui.Wrapped("The database in use isn't touched.");
+                    if (l.Kind == "moved-away")
+                        Ui.Wrapped("A PC that was off during the move finds the new address through this copy. Remove it only once every PC" +
+                                   (l.Pcs is { Count: > 0 } pcs ? $" that used it ({string.Join(", ", pcs)})" : "") + " has synced since the move: the PCs page shows when each last did.");
+                    if (ImGui.Button("Remove##leftoverYes"))
                     {
-                        var r = await WindowsSetup.RunElevated(new[] { new WindowsSetup.Step("removePostgres", Port: port) }, false, _ => { });
-                        if (r.Results is not { Count: > 0 } results) return (false, r.Error);
-                        if (results[0].Ok) WindowsSetup.ForgetInstalled(SharedBackups.Folder, true, false);
-                        return (results[0].Ok, results[0].Message);
-                    });
+                        var (port, master, name) = (localPort, adminPassword, l.Name);
+                        StartTool("leftovers", async () =>
+                        {
+                            await using var admin = await DatabaseAdmin.Open("localhost", port, "postgres", "postgres", master, 5);
+                            var why = await DatabaseAdmin.RemoveLeftover(admin, name, connectTo, current);
+                            leftovers = leftovers?.Where(x => x.Name != name).ToList();
+                            return (why == null, why ?? $"Removed \"{name}\".");
+                        });
+                        leftoverToRemove = null;
+                        ImGui.CloseCurrentPopup();
+                    }
+                    ImGui.SameLine();
+                    if (ImGui.Button("Cancel##leftoverNo")) { leftoverToRemove = null; ImGui.CloseCurrentPopup(); }
                 }
+                else if (!open) leftoverToRemove = null;
+            }
+            if (removePostgresAsked) ImGui.OpenPopup("removeLeftoverPostgres");
+            using (var popup = ImRaii.Popup("removeLeftoverPostgres"))
+            {
+                if (popup)
+                {
+                    Ui.Wrapped("This uninstalls PostgreSQL from this PC, with the leftover copies in it. Windows asks for permission.");
+                    Ui.Wrapped("The plugin stays, and keeps using the database on your other PC.");
+                    if (ImGui.Button("Remove##postgresYes"))
+                    {
+                        var port = localPort;
+                        StartTool("leftovers", async () =>
+                        {
+                            var r = await WindowsSetup.RunElevated(new[] { new WindowsSetup.Step("removePostgres", Port: port) }, false, _ => { });
+                            if (r.Results is not { Count: > 0 } results) return (false, r.Error);
+                            if (results[0].Ok) WindowsSetup.ForgetInstalled(SharedBackups.Folder, true, false);
+                            return (results[0].Ok, results[0].Ok ? "PostgreSQL is removed from this PC. The plugin stays, and keeps using the database on your other PC." : results[0].Message);
+                        });
+                        removePostgresAsked = false;
+                        ImGui.CloseCurrentPopup();
+                    }
+                    ImGui.SameLine();
+                    if (ImGui.Button("Cancel##postgresNo")) { removePostgresAsked = false; ImGui.CloseCurrentPopup(); }
+                }
+                else removePostgresAsked = false;
             }
             ToolProgress("leftovers");
             ImGui.TreePop();
         }
 
         // ---- What another PC needs ----
-        if (!fileOnly && saved != null && ImGui.TreeNode("What another PC needs"))
+        if (!fileOnly && saved != null && ImGui.TreeNode("Connect another PC"))
         {
+            // As the app's Setup Help → Connect another PC.
             var addresses = Addresses();
             var (ts, home) = WindowsSetup.PcAddresses(addresses);
             var local = WindowsSetup.IsThisPc(saved.Host, addresses);
-            var choices = local ? ts.Select(a => $"{a} (Tailscale)").Concat(home.Select(a => $"{a} (home network)")).ToList() : new List<string> { $"{saved.Host} (same as this PC)" };
-            Ui.Wrapped($"In the plugin's (or the app's) database settings on the other PC: address {string.Join(" or ", choices.DefaultIfEmpty("(none found: is Tailscale signed in?)"))}, port {saved.Port}, database {saved.Database}, login {saved.User}, and the same password.");
+            var choices = local ? ts.Select(a => (a, "Tailscale")).Concat(home.Select(a => (a, "home network"))).ToList() : new List<(string, string)> { (saved.Host, "same as this PC") };
+            Ui.Wrapped("On each other PC, type these into the app (Settings → Database) and into the plugin (/xivfleet, then its settings). Every PC uses the same details.");
+            if (local && choices.Count == 0)
+                using (ImRaii.PushColor(ImGuiCol.Text, Amber))
+                    Ui.Wrapped("The database is on this PC, but this PC has no address other PCs can use yet. Install Tailscale (Set up this PC), or connect this PC to your home network, then come back here.");
+            if (local && choices.Count > 0)
+                Colored(Dim, "The database is on this PC." + (choices.Count > 1 ? " Pick the address that suits the other PC: Tailscale works from anywhere, a home network address only from the same house." : ""));
+            if (connectChoice >= choices.Count) connectChoice = 0;
+            var address = choices.Count > 0 ? choices[connectChoice].Item1 : "";
+            ImGui.AlignTextToFramePadding();
+            Ui.Text("Address");
+            ImGui.SameLine();
+            if (choices.Count > 1)
+            {
+                ImGui.SetNextItemWidth(240 * scale);
+                using var combo = Ui.Combo("##connectAddress", $"{choices[connectChoice].Item1} ({choices[connectChoice].Item2})");
+                if (combo)
+                    for (var i = 0; i < choices.Count; i++)
+                        if (Ui.Selectable($"{choices[i].Item1} ({choices[i].Item2})", i == connectChoice)) connectChoice = i;
+            }
+            else Ui.Text(address.Length > 0 ? address : "-");
+            Ui.Text($"Port: {saved.Port}");
+            Ui.Text($"Database: {saved.Database}");
+            Ui.Text($"Username: {saved.User}");
+            Ui.Text("Password: the same one you use on this PC (never shown here)");
+            if (ImGui.Button("Copy these details"))
+                ImGui.SetClipboardText(string.Join("\n", $"Address: {(address.Length > 0 ? address : "(see Setup Help on the database PC)")}", $"Port: {saved.Port}",
+                    $"Database: {saved.Database}", $"Username: {saved.User}", "Password: the same one as on the database PC"));
+            Colored(Dim, "Not connecting? On the other PC, type these into the database settings and click Test Database Connection (it tries them before saving): it says what's wrong.");
             Colored(Dim, "The plugin's address for Dalamud's Custom Plugin Repositories: https://raw.githubusercontent.com/CrownedPandaXIV/XIVFleetCompanion-Releases/main/repo.json");
             ImGui.TreePop();
         }
@@ -380,7 +491,10 @@ public partial class MainWindow
         // ---- Found a problem? ----
         if (ImGui.TreeNode("Found a problem?"))
         {
-            Ui.Wrapped("Report it on GitHub, with the details below (they hold no password).");
+            // As the app's Setup Help → Found a problem?
+            Ui.Wrapped("If something isn't working, or looks wrong, report it on the app's GitHub page. It's for the app and the plugin alike, and you'll need a free GitHub account.");
+            Ui.Wrapped("Include what you did, what you expected, and what happened instead, and the details below (they never have passwords in them). " +
+                       "For something about the plugin or the game, also /xivfleet check's Copy results.");
             var details = string.Join("\n", new[]
             {
                 $"Plugin {Plugin.VersionText} on {Environment.OSVersion}",
@@ -392,10 +506,10 @@ public partial class MainWindow
                 $"Sync problem: {plugin.SyncProblem ?? "none"}", $"Sync warning: {plugin.SyncWarning ?? "none"}",
                 $"Database version: {plugin.Keeper.StatusText}",
             });
-            if (ImGui.Button("Copy the details")) ImGui.SetClipboardText(details);
-            ImGui.SameLine();
             if (ImGui.Button("Report a problem"))
                 Process.Start(new ProcessStartInfo("https://github.com/CrownedPandaXIV/XIVFleetCompanion-App/issues/new/choose") { UseShellExecute = true });
+            ImGui.SameLine();
+            if (ImGui.Button("Copy the details")) ImGui.SetClipboardText(details);
             Colored(Dim, details);
             ImGui.TreePop();
         }
@@ -403,6 +517,9 @@ public partial class MainWindow
         // ---- Remove everything ----
         if (ImGui.TreeNode("Remove everything from this PC"))
         {
+            // As the app's Setup Help → Remove everything from this PC.
+            Colored(Dim, "For when you're done with XIV Fleet Companion on this PC. Removing the plugin in the game's plugin list removes only the plugin, and keeps " +
+                         "your database, PostgreSQL and Tailscale; this removes the rest too.");
             if (removalPlan == null && !removalPlanning && removalPlanError == null)
             {
                 var c = saved;
@@ -437,22 +554,28 @@ public partial class MainWindow
             var removedAll = toolJob == "remove" && !toolBusy && toolOk && toolResult != null;
             if (removalPlan is { } plan && !removedAll)
             {
-                Ui.Text("Removes:");
+                Ui.Text("This removes:");
                 foreach (var r in plan.Removes) Ui.Bullet(r);
-                Ui.Text("Leaves:");
+                if (plan.CanRemoveTailscale) Ui.Checkbox("Also remove Tailscale (it was installed for this; leave it if you use it for anything else)", ref removeTailscale);
+                Ui.Text("It leaves:");
                 foreach (var k in plan.Keeps) Ui.Bullet(k);
-                if (plan.OtherPcsLoseDatabase) using (ImRaii.PushColor(ImGuiCol.Text, Amber)) Ui.Wrapped("Your other PCs use this database: they lose it too.");
+                if (plan.OtherPcsLoseDatabase)
+                    using (ImRaii.PushColor(ImGuiCol.Text, Amber))
+                        Ui.Wrapped("Your other PCs use this database too. After this, they'll have nothing to connect to, and their history is gone with it.");
                 if (plan.OfferBackup)
                 {
-                    Ui.Checkbox("Make a final backup first, into", ref removeBackup);
+                    Ui.Checkbox("Make a final backup first, to", ref removeBackup);
                     ImGui.SameLine();
                     ImGui.SetNextItemWidth(260 * scale);
                     ImGui.InputText("##removeFolder", ref removeBackupFolder, 260);
                     ImGui.SameLine();
                     if (ImGui.SmallButton("Choose...##removeFolderPick")) toolDialog.OpenFolderDialog("Folder for the final backup", (ok, path) => { if (ok) removeBackupFolder = path; });
                 }
-                if (plan.CanRemoveTailscale) Ui.Checkbox("Remove Tailscale too", ref removeTailscale);
-                if (plan.NeedsMasterPassword) Password("PostgreSQL's master password##removeMaster", ref adminPassword, 220 * scale);
+                if (plan.NeedsMasterPassword)
+                {
+                    Password("PostgreSQL's master password##removeMaster", ref adminPassword, 220 * scale);
+                    Colored(Dim, "Chosen when PostgreSQL was installed. Only used for this.");
+                }
                 ImGui.SetNextItemWidth(120 * scale);
                 ImGui.InputText($"Type {DatabaseAdmin.ConfirmWord} to confirm##removeConfirm", ref removeConfirm, 10);
                 using (ImRaii.Disabled(removeConfirm.Trim() != DatabaseAdmin.ConfirmWord))

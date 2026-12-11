@@ -2,6 +2,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using System;
+using System.Diagnostics;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -162,12 +163,12 @@ public partial class MainWindow
                     {
                         await using var conn = await FileDatabase.OpenAsync(FileDatabase.DefaultPath);
                         var made = await FileDatabase.BackUpAsync(conn, FileDatabase.DefaultPath, DateTime.Now);
-                        backupResult = $"Backed up to {Path.GetFileName(made)}.";
+                        backupResult = $"Backed up as {Path.GetFileName(made)}.";
                         newestBackupAt = DateTime.MinValue;
                     }
                     catch (Exception ex)
                     {
-                        backupResult = $"Couldn't back up: {ex.Message}";
+                        backupResult = $"Backup failed: {ex.Message}";
                     }
                     finally
                     {
@@ -178,6 +179,10 @@ public partial class MainWindow
         }
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Copies the fleet file into the Backups folder beside it now. Safe while games are syncing.");
+        // As the app's Backups of the fleet file.
+        ImGui.SameLine();
+        if (ImGui.Button("Open the folder##fileBackups") && Directory.Exists(FileDatabase.BackupFolder(FileDatabase.DefaultPath)))
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{FileDatabase.BackupFolder(FileDatabase.DefaultPath)}\"") { UseShellExecute = true });
         if (backupResult != null)
         {
             ImGui.SameLine();

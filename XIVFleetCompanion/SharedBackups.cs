@@ -129,7 +129,7 @@ namespace XIVFleetCompanion
         public void Test(string file)
         {
             TestRows = null;
-            Start("Testing the backup (loading it into a scratch database)...", async (tools, l) =>
+            Start("Testing the backup (loading it into a temporary database)...", async (tools, l) =>
             {
                 var r = await PgBackups.Test(tools, l, file);
                 TestRows = r.Rows;
@@ -174,7 +174,7 @@ namespace XIVFleetCompanion
                     if (file == null) throw new InvalidOperationException(message);
                     var (bin, v, error) = await PgBackups.GetTools(file, ToolsDir, Path.Combine(Path.GetTempPath(), "xiv-fleet-downloads"), text => Status = $"PostgreSQL {file.Version}'s backup tools (about {file.SizeMb} MB): {text}");
                     if (bin == null) throw new InvalidOperationException(error);
-                    Status = $"Got the backup tools ({v}).";
+                    Status = $"Got the backup tools: {v}.";
                     StatusOk = true;
                     var (tools, toolsError) = await PgBackups.FindTools(Load().Settings.PgBin, ToolsDir);
                     Tools = tools;

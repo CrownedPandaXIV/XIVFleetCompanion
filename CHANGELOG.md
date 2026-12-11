@@ -3,6 +3,16 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.19 - 2026-12-11
+
+### Changed
+- **Backups, Database tools and the fleet file backups matched to the app:** the same order, labels, notes and
+  buttons. Backups: "Backups of the shared database", daily checkbox first, Backup folder and Second copy with
+  Browse..., Undo changes, Back up now, and Restore with the app's warning. Database tools: New database, Move the
+  database here (checks by itself), Let other PCs connect, Leftovers (with a confirm before removing), "Connect
+  another PC" (renamed from "What another PC needs"), Found a problem? and Remove everything use the app's wording.
+  Fleet file: "Backed up as X.", and an Open the folder button.
+
 ## 2.7.18 - 2026-12-11
 
 ### Changed
