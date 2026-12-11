@@ -331,6 +331,19 @@ public partial class MainWindow
         Hover(string.Join("\n", adjusted.Select(a => $"{ItemName(a.ItemId, false)} ({a.World}, {(a.Scope == "world" ? "world" : a.Scope == "dc" ? "data center" : "region")}): {a.Note}")));
     }
 
+    // At the top of both Income tabs, as the app's: where the live prices came from (or why there are none), the
+    // prices the outlier checks changed, and when some are from an earlier check.
+    private void IncomeMarketNote()
+    {
+        if (reader.Market.Data is not { Settings.LivePrices: true, Live: { } live }) return;
+        if (live.Error is { } error) { Colored(Amber, $"Live prices: {error} Vendor prices are shown."); return; }
+        var places = string.Join("; ", live.Markets.Values.Select(m => string.Join(" / ", new[] { m.Names.World, m.Names.Dc, m.Names.Region }.Where(x => !string.IsNullOrEmpty(x)))));
+        Note($"Live prices from Universalis on {(places.Length > 0 ? places : "your worlds")}: the cheapest listing, skipping a lone listing far below the " +
+             "others and checked against the last week's sales. Items not sold on the market board count at what a vendor pays.");
+        AdjustedPricesNote();
+        if (live.Stale is { } old) Colored(Amber, $"Some live prices are from {old.Since.ToLocalTime():g}: {old.Problem} They update at the next refresh.");
+    }
+
     private void DrawLoot(IncomeRead income)
     {
         if (reader.Loot.Error is { } error) { Colored(Amber, $"Loot per Voyage: {error}"); return; }
@@ -338,6 +351,7 @@ public partial class MainWindow
         if (loot == null) { Ui.Text("Working out..."); return; }
         lootMarket = marketCache.LootMarketFor(reader.Market.Data, loot, lootLetters, id => ListingVendor(id));
         var live = lootMarket != null;
+        IncomeMarketNote();
         HeadingRuns(T("Loot per Voyage: "), GilRun(loot.PerDay), T(" a day"));
         Colored(Dim, $"What each voyage really brought back over the last {loot.WindowDays} days, from Submarine Tracker (items at what a vendor pays; salvage at the " +
                      "Salvage page's prices). Market prices: the cheapest listing, skipping a lone listing far below the others and checked against the last week's sales.");
@@ -346,10 +360,7 @@ public partial class MainWindow
         {
             Runs(new[] { T("At market prices: ", Dim) }.Concat(Universalis.Scopes.SelectMany((sc, i) => new[] { T(i > 0 ? ", " : "", Dim), GilRun(lootMarket![sc].PerDay, ""), T($" a day ({ScopeLabel(sc)})", Dim) }))
                 .Append(T(", from Universalis.", Dim)).ToArray());
-            AdjustedPricesNote();
         }
-        else if (reader.Market.Data?.Settings.LivePrices == true && marketCache.Working) Colored(Dim, "Working out market prices...");
-        LivePricesNote();
         if (loot.Subs.Count == 0)
         {
             Ui.Text("No voyages recorded in this time. Submarine Tracker records a voyage when its loot is collected on a PC running it.");
@@ -373,6 +384,7 @@ public partial class MainWindow
     private void DrawVentureIncome(IncomeRead income)
     {
         var ventures = FleetOrder.Roster(marketCache.VentureSummaries(income.Ventures, income.WindowDays, VendorPrice), v => v.SortIndex, v => v.Character);
+        IncomeMarketNote();
         HeadingRuns(T("Retainer Ventures: "), GilRun(ventures.Sum(v => v.PerDay)), T(" a day"));
         Colored(Dim, $"Venture rewards AutoRetainer recorded over the last {income.WindowDays} days, at what a vendor pays (items are often worth more on the market board).");
         var rewards = ventures.Sum(v => (long)v.Rewards);
@@ -381,7 +393,6 @@ public partial class MainWindow
         if (ventureMarket != null)
             Runs(new[] { T("At market prices: ", Dim) }.Concat(Universalis.Scopes.SelectMany((s, i) => new[] { T(i > 0 ? ", " : "", Dim), GilRun(ventureMarket.Values.Sum(v => v[s]), ""),
                 T($" ({(s == "world" ? "World" : s == "dc" ? "DC" : "Region")})", Dim) })).Append(T(" a day, from Universalis.", Dim)).ToArray());
-        LivePricesNote();
         var table = ventureMarket != null ? VenturesLiveTable : VenturesTable;
         table.DrawControls();
         var rows = ventures.Where(v => Matches(incomeFilter, v.Character, v.World, v.Account)).ToList();

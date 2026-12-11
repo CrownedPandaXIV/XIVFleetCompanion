@@ -3,6 +3,14 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.16 - 2026-12-10
+
+### Changed
+- **Income, live prices as the app's:** at the top of Loot per Voyage and Retainer Ventures, which worlds the live
+  prices are from and how they're picked, the prices adjusted for odd listings, and, when some are from an earlier
+  check, the date and time and why (or, when none arrived, why and that vendor prices are shown). The short
+  "Live prices didn't arrive" and "Working out market prices..." lines are gone, as in the app.
+
 ## 2.7.15 - 2026-12-10
 
 ### Changed
