@@ -582,6 +582,8 @@ public partial class MainWindow
         var values = answer.Result?.Series.FirstOrDefault()?.Values;
         var stats = values != null ? TrendsMath.Stats(values, answer.Result!.Timestamps) : null;
 
+        // The card's own right edge (a cell's, when the cards are side by side), for the buttons.
+        var cardRight = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
         // The title, and under it the value now (large) and its change.
         ImGui.BeginGroup();
         Colored(Dim, title);
@@ -601,7 +603,9 @@ public partial class MainWindow
         var hideLabel = open ? "Hide" : "Show chart";
         var width = ButtonWidth("Open in Trends") + (openKey != null ? style.ItemSpacing.X + ButtonWidth(hideLabel) : 0)
             + (open && ownDays ? dayLabels.Sum(ButtonWidth) + 2 * (dayLabels.Count - 1) + style.ItemSpacing.X : 0);
-        ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetWindowContentRegionMax().X - width));
+        // Just after the title and value when the card is too narrow for them to sit at its right.
+        var afterText = ImGui.GetItemRectMax().X - ImGui.GetWindowPos().X + ImGui.GetScrollX() + style.ItemSpacing.X;
+        ImGui.SameLine(Math.Max(afterText, cardRight - width));
         if (open && ownDays)
         {
             foreach (var d in new[] { 7, 30, 90 })
