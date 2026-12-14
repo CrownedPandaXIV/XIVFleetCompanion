@@ -2841,6 +2841,16 @@ internal static partial class Program
             "info bar: Fleet alone when nothing needs you, else subs back, characters low (each once) and the rest: " + FleetReader.InfoBarText(4, alerts));
         Check(FleetReader.SubsBack(subs, 1700000001) == 1 && FleetReader.SubsBack(subs, 1699999999) == 0 && FleetReader.SubsBack(null, 1) == 0,
             "info bar: subs back counts only subs whose return time has passed (not those in port)");
+        // After an update, the entry this copy holds can be the old copy's, marked for removal (Dalamud keeps the mark
+        // to itself): taken again then, as when it has left the bar's list.
+        var mine = new StandInBarEntry();
+        var others = new object[] { new StandInBarEntry(), mine };
+        Check(InfoBarEntry.NotLive(mine, others) == null && InfoBarEntry.NotLive(mine, new object[] { new StandInBarEntry() }) == "it was no longer in the info bar"
+              && InfoBarEntry.NotLive(null, others) != null && InfoBarEntry.NotLive("an entry without the mark", new object[] { "an entry without the mark" }) == null,
+            "info bar: this copy's entry is live while it's in the bar's list");
+        mine.ShouldBeRemoved = true;
+        Check(InfoBarEntry.NotLive(mine, others) == "it was marked for removal (the copy before the update removing it)",
+            "info bar: an entry marked for removal (handed over from the copy before an update) is taken again");
         await Exec(conn, @"CREATE VIEW fleet_alerts_view AS SELECT * FROM (VALUES ('danger'::text, 'house'::text, 'Cute Kittehs!'::text, 'not entered'::text, 33))
             AS t(level, kind, subject, detail, weight)");
         var read = await FleetReader.ReadAlerts(conn);
@@ -4223,3 +4233,6 @@ internal static partial class Program
 }
 
 internal sealed record SortRow(string Name, int? Qty);
+
+// Stands in for Dalamud's info bar entry: its removal mark is internal there too.
+internal sealed class StandInBarEntry { internal bool ShouldBeRemoved { get; set; } }

@@ -301,12 +301,15 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
         infoBarAttachedAt = now;
-        bool live;
-        try { live = DtrBar.Entries.Any(e => ReferenceEquals(e, infoBar)); }
+        string? why;
+        try { why = InfoBarEntry.NotLive(infoBar, DtrBar.Entries.Cast<object>()); }
         catch { return; }
-        if (!live)
+        if (why != null)
         {
-            Log.Information("Fleet Companion: the info bar's Fleet entry was no longer this copy's; taking it again.");
+            // Taken again: while the old entry is still on its way out the game refuses the title, and the next try
+            // comes a few seconds later (AttachInfoBar).
+            Log.Information($"Fleet Companion: the info bar's Fleet entry was no longer this copy's ({why}); taking it again.");
+            infoBar = null;
             AttachInfoBar();
         }
     }
