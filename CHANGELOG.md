@@ -3,6 +3,13 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.22 - 2026-12-14
+
+### Fixed
+- **"Fleet" in the info bar could disappear after the plugin updated,** until the game was restarted: the new copy
+  could be handed the old copy's entry just as it was being removed. It now notices and takes the entry again within a
+  few seconds.
+
 ## 2.7.21 - 2026-12-11
 
 ### Changed
