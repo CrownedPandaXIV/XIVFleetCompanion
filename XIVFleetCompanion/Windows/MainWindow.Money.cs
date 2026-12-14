@@ -91,7 +91,9 @@ public partial class MainWindow
         var rows = salvage.Where(s => Matches(salvageFilter, s.Character, s.World, s.Account)).ToList();
         // The fleet's total first, as the app's Summary tile (the characters shown, when a filter is typed).
         ImGui.Spacing();
-        GilLine("Fleet-Wide Salvage Total:", rows.Sum(s => s.Gil), rows.Count < salvage.Count ? " (the characters shown)" : "");
+        // A heading, as the app's: in the larger font, the gil in gold.
+        using (Plugin.HeadingFont?.Push())
+            Runs(T("Fleet-Wide Salvage Total: ", headingColor), GilRun(rows.Sum(s => s.Gil)), T(rows.Count < salvage.Count ? " (the characters shown)" : "", Dim));
         BroughtBackLines(full: true);
         Ui.Text($"{Number(rows.Sum(s => s.Standard))} standard, {Number(rows.Sum(s => s.Extravagant))} extravagant");
         Colored(Dim, "Salvage in bags, retainers and saddlebags, and in the FC chest (counted on one member), at the fixed salvage prices.");

@@ -3,6 +3,17 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.23 - 2026-12-14
+
+### Changed
+- **Laid out as the app's:** page titles are larger; the Salvage total is a heading; chart cards show the figure large
+  with its name above, and their buttons (7 d, 30 d, 90 d, Open in Trends, Hide) at the right, in place of the bar
+  that folded them away.
+- **Tables are only as wide as their columns,** as the app's, rather than the whole window.
+- **Voyage Planner:** Rank and the four parts on one row; the five stats in separate boxes with the number large;
+  Route, What this build reaches and Possible loot headings the size of Build's, with lines between the parts of the
+  page; the market price list is as wide as its text, so it's no longer cut off.
+
 ## 2.7.22 - 2026-12-14
 
 ### Fixed

@@ -386,14 +386,15 @@ public partial class MainWindow
 
         // The build and the route side by side.
         var scale = ImGuiHelpers.GlobalScale;
+        ImGui.Separator();
         using (var top = ImRaii.Table("##plannerTop", 2, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.PadOuterX))
         {
             if (top)
             {
                 ImGui.TableNextColumn();
                 Heading("Build");
-                // Rank, Hull, Stern / Bow, Bridge in a grid, each label above its field, as the app's.
-                using (var fields = ImRaii.Table("##plannerBuildFields", 3, ImGuiTableFlags.SizingStretchSame))
+                // Rank, Hull, Stern, Bow, Bridge on one row, each label above its field, as the app's.
+                using (var fields = ImRaii.Table("##plannerBuildFields", 5, ImGuiTableFlags.SizingStretchSame))
                 {
                     if (fields)
                     {
@@ -421,9 +422,9 @@ public partial class MainWindow
                 }
                 plannerStats = SubRoutes.BuildStats(plannerRank, plannerParts, g.Ranks, g.Parts);
                 ImGui.Spacing();
-                // The five stats as small boxes, the number over its name, as the app's.
+                // The five stats as separate boxes, a large number centred over its name, as the app's.
                 var statsNow = plannerStats;
-                using (var boxes = ImRaii.Table("##plannerStats", 5, ImGuiTableFlags.BordersOuter | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingFixedSame))
+                using (var boxes = ImRaii.Table("##plannerStats", 5, ImGuiTableFlags.SizingStretchSame))
                 {
                     if (boxes)
                     {
@@ -431,8 +432,7 @@ public partial class MainWindow
                         foreach (var (label, value) in new[] { ("Surveillance", statsNow?.Surveillance), ("Retrieval", statsNow?.Retrieval), ("Speed", statsNow?.Speed), ("Range", statsNow?.Range), ("Favor", statsNow?.Favor) })
                         {
                             ImGui.TableNextColumn();
-                            Ui.Text(value is double v ? PlannerN(v) : "—");
-                            Colored(Dim, label);
+                            StatBox(value is double v ? PlannerN(v) : "—", label);
                         }
                     }
                 }
@@ -448,7 +448,7 @@ public partial class MainWindow
                 }
 
                 ImGui.TableNextColumn();
-                HeadingRuns(("Route", null), ($"   {plannerRoute.Count} of 5 sectors", Dim));
+                HeadingWithNote("Route", $"{plannerRoute.Count} of 5 sectors");
                 var onMap = g.Sectors.Values.Where(s => s.Map == plannerMap && !plannerRoute.Contains(s.Id)).OrderBy(s => s.Id).ToList();
                 if (!onMap.Any(s => s.Id == plannerAdding)) plannerAdding = onMap.FirstOrDefault()?.Id ?? 0;
                 string SectorLabel(SubSector s) => $"{s.Location}: {s.Name} (rank {s.RankReq}){(data.Find(s.Id) == null ? ", no loot data yet" : "")}";
@@ -623,6 +623,8 @@ public partial class MainWindow
         var plan = plannerPlan;
         if (plan == null || plannerStats == null) { PlannerSource(data); return; }
 
+        ImGui.Spacing();
+        ImGui.Separator();
         // Where the prices are from: the market (World / Data center / Region of a world) or vendors.
         if (live)
         {
@@ -642,8 +644,10 @@ public partial class MainWindow
             string Shown(string name) => plannerPriceScope == "region" ? Universalis.RegionLabel(name) : name;
             var options = (plannerPlaces ?? new()).Select(p => plannerPriceScope == "world" ? (p.Name, $"{p.Name} ({p.Dc})") : plannerPriceScope == "dc" ? (p.Dc, p.Dc) : (p.Region, Universalis.RegionLabel(p.Region)))
                 .Where(o => !string.IsNullOrEmpty(o.Item1)).Distinct().OrderBy(o => o.Item2, StringComparer.Ordinal).ToList();
-            ImGui.SetNextItemWidth(220 * scale);
-            using (var combo = ImRaii.Combo("##plannerPricePlace", place == null ? "—" : place == own ? $"{Shown(place)} ({whose} {noun})" : Shown(place), ImGuiComboFlags.HeightLarge))
+            var placeShown = place == null ? "—" : place == own ? $"{Shown(place)} ({whose} {noun})" : Shown(place);
+            // As wide as what it shows, as the app's.
+            ImGui.SetNextItemWidth(Math.Max(120 * scale, ImGui.CalcTextSize(placeShown).X + ImGui.GetStyle().FramePadding.X * 2 + ImGui.GetFrameHeight() + 4 * scale));
+            using (var combo = ImRaii.Combo("##plannerPricePlace", placeShown, ImGuiComboFlags.HeightLarge))
             {
                 if (combo)
                 {
@@ -699,13 +703,38 @@ public partial class MainWindow
 
         // What this build reaches on each sector, and the loot it can bring back: tables as on every page (columns to
         // size, move, sort and choose).
-        HeadingRuns(("What this build reaches", null), ("   amber: the sources differ, so it might not", Dim));
+        ImGui.Spacing();
+        ImGui.Separator();
+        HeadingWithNote("What this build reaches", "amber: the sources differ, so it might not");
         PlannerReachTable.DrawControls();
         PlannerReachTable.Draw(plan.Sectors, fitRows: true);
-        HeadingRuns(("Possible loot", null), ("   greyed: tiers this build can't count on", Dim));
+        ImGui.Spacing();
+        ImGui.Separator();
+        HeadingWithNote("Possible loot", "greyed: tiers this build can't count on");
         PlannerLootTable.DrawControls();
         PlannerLootTable.Draw(plan.Loot, fitRows: true);
         PlannerSource(data);
+    }
+
+    // A box with a large number centred over its dim name, as the app's .planner-stat.
+    private void StatBox(string figure, string label)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var width = ImGui.GetContentRegionAvail().X;
+        var start = ImGui.GetCursorScreenPos();
+        var pad = 6 * scale;
+        ImGui.SetCursorScreenPos(start + new Vector2(0, pad));
+        using (Plugin.FigureFont?.Push())
+        {
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, (width - ImGui.CalcTextSize(figure).X) / 2));
+            Ui.Text(figure);
+        }
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, (width - ImGui.CalcTextSize(label).X) / 2));
+        Colored(Dim, label);
+        var end = new Vector2(start.X + width, ImGui.GetItemRectMax().Y + pad);
+        ImGui.GetWindowDrawList().AddRect(start, end, ImGui.GetColorU32(ImGuiCol.Border), 4 * scale);
+        ImGui.SetCursorScreenPos(new Vector2(start.X, end.Y));
+        ImGui.Dummy(new Vector2(width, 0));
     }
 
     private FleetTable<SubCalculator.SectorPlan>? plannerReachTable;

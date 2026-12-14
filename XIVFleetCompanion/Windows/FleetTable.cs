@@ -49,6 +49,9 @@ public sealed class FleetTable<T>
     private readonly Func<IReadOnlyList<T>, string?>? groupNote;
     private readonly Func<T, string>? runKey;
     private bool resetSort;
+    // Each table's width last frame (by its ImGui id), so it ends after its last column as the app's do, instead of
+    // stretching across the window.
+    private readonly Dictionary<string, float> fittedWidths = new();
     private bool sorted;
     private List<Line> lastLines = new();
     // The rows sorted by a clicked column, sorted again only when they or the sort change (SortCache).
@@ -337,6 +340,21 @@ public sealed class FleetTable<T>
     // One line of the table: a row, or an account's heading.
     private readonly record struct Line(T Row, string? Heading, Vector4? Note = null);
 
+    // The table's width for next frame: the right edge of its rightmost column (each header cell's work area ends there,
+    // less the cell's padding; scrolled back to the start), its border, and the scrollbar when it shows one.
+    private void MeasureWidth(string tableId, float tableLeft, int columns, bool fitRows)
+    {
+        if (TableCapture.Current != null) return;
+        var right = 0f;
+        for (var i = 0; i < columns; i++)
+            if (ImGui.TableSetColumnIndex(i))
+                right = Math.Max(right, ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X + ImGui.GetScrollX());
+        if (right <= 0) return;
+        var style = ImGui.GetStyle();
+        var scrollbar = !fitRows && ImGui.GetScrollMaxY() > 0 ? style.ScrollbarSize : 0;
+        fittedWidths[tableId] = (float)Math.Ceiling(right - tableLeft + style.CellPadding.X + 2 + scrollbar);
+    }
+
     /// <summary>Draws the table: rows in its own order, sorted by a clicked column or grouped by account. fitRows: only as
     /// tall as its rows, for a page with several tables one under another (the page scrolls instead); otherwise it fills
     /// the space left and scrolls itself.</summary>
@@ -355,10 +373,15 @@ public sealed class FleetTable<T>
         // A little more room in each row, so long tables read easily.
         using var padding = ImRaii.PushStyle(ImGuiStyleVar.CellPadding, new Vector2(ImGui.GetStyle().CellPadding.X + 2, ImGui.GetStyle().CellPadding.Y + 2) );
         // The table's right edge (it takes the width left), for the note lines drawn across a row.
-        var tableRight = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+        var tableLeft = ImGui.GetCursorScreenPos().X;
+        var available = ImGui.GetContentRegionAvail().X;
         var lead = RowTools != null ? 1 : 0;
-        using var table = Ui.Table($"##{id}|{string.Join(",", shown.Select(c => c.Key))}|w2{(lead > 0 ? "|t" : "")}", shown.Count + lead,
-            fitRows ? Flags & ~(ImGuiTableFlags.ScrollX | ImGuiTableFlags.ScrollY) : Flags);
+        var tableId = $"##{id}|{string.Join(",", shown.Select(c => c.Key))}|w2{(lead > 0 ? "|t" : "")}";
+        // As wide as its columns (measured last frame), up to the width left; the whole width until first measured.
+        var width = fittedWidths.TryGetValue(tableId, out var fitted) ? Math.Min(fitted, available) : 0;
+        var tableRight = tableLeft + (width > 0 ? width : available);
+        using var table = Ui.Table(tableId, shown.Count + lead,
+            fitRows ? Flags & ~(ImGuiTableFlags.ScrollX | ImGuiTableFlags.ScrollY) : Flags, new Vector2(width, 0));
         if (!table) return;
         if (!fitRows) Ui.ScrollFreeze(1 + lead, 1);
         if (lead > 0) Ui.SetupColumn("##rowTools", ImGuiTableColumnFlags.NoSort | ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize | ImGuiTableColumnFlags.NoReorder | ImGuiTableColumnFlags.NoHide);
@@ -369,6 +392,7 @@ public sealed class FleetTable<T>
             resetSort = false;
         }
         Ui.HeadersRow();
+        MeasureWidth(tableId, tableLeft, shown.Count + lead, fitRows);
 
         FleetColumn<T>? by = null;
         var ascending = true;

@@ -617,6 +617,18 @@ public partial class MainWindow : Window, IDisposable
         ImGui.EndGroup();
     }
 
+    // A heading as Heading's, with a small dim note after it on the same line, sitting on the heading's baseline (the
+    // app's "<h2>Route <span class="count">2 of 5 sectors</span></h2>").
+    private void HeadingWithNote(string text, string note)
+    {
+        Heading(text);
+        if (note.Length == 0) return;
+        var bigHeight = ImGui.GetItemRectSize().Y;
+        ImGui.SameLine(0, 8 * ImGuiHelpers.GlobalScale);
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + Math.Max(0, bigHeight - ImGui.GetTextLineHeight() - 1 * ImGuiHelpers.GlobalScale));
+        Colored(Dim, note);
+    }
+
     // A heading made of pieces (a gil amount in gold).
     private static void HeadingRuns(params (string Text, Vector4? Color)[] runs)
     {
@@ -651,8 +663,9 @@ public partial class MainWindow : Window, IDisposable
             Tab.SpeedTest => "Speed Check",
             _ => PageNames.TryGetValue(shown, out var name) ? name : "",
         };
-        ImGui.AlignTextToFramePadding();
-        Tinted(headingColor, title);
+        // The page's name in the larger heading font, as the app's page titles.
+        using (Plugin.HeadingFont?.Push())
+            Tinted(headingColor, title);
         if (shown == Tab.Settings)
         {
             ImGui.SameLine(0, 12 * ImGuiHelpers.GlobalScale);

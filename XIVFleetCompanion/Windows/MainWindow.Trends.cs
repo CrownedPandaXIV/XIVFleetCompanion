@@ -564,65 +564,82 @@ public partial class MainWindow
 
     // ---- A compact chart (the cards on other pages and a character's or Free Company's own trends) ----
 
-    /// <summary>One value for the whole fleet, a character ("character") or a Free Company ("fc") over `days`: its value
-    /// now and change, the chart, and a button to open it on the Trends page. With ownDays, its own 7 / 30 / 90 days.</summary>
-    private void TrendCard(string title, string metricKey, string scope, string? subjectId, int days, float height, bool ownDays, string emptyNote = "No history recorded for this yet.")
+    /// <summary>One value for the whole fleet, a character ("character") or a Free Company ("fc") over `days`, as the app's
+    /// cards: a dim title over its value now (large) and change; at the right its own 7 / 30 / 90 days (ownDays), Open in
+    /// Trends and, with openKey, Hide / Show chart (remembered under that key); then the chart.</summary>
+    private void TrendCard(string title, string metricKey, string scope, string? subjectId, int days, float height, bool ownDays,
+        string emptyNote = "No history recorded for this yet.", string? openKey = null)
     {
         var key = $"{metricKey}|{scope}|{subjectId}";
         if (ownDays) days = cardDays.TryGetValue(key, out var chosenDays) ? chosenDays : days;
+        var config = plugin.Configuration;
+        var open = openKey == null || !config.TrendCardsOpen.TryGetValue(openKey, out var kept) || kept;
         var metric = TrendsMath.Metric(metricKey);
         var now = NowMs;
         var (request, _) = TrendAsk(metric, scope, subjectId == null ? null : new List<string> { subjectId }, now - days * TrendsMath.Day, now, 120);
-        Ui.Text(title);
-        if (request == null)
+        (TrendResult? Result, string? Error, bool Loading) answer = default;
+        if (open && request != null) answer = reader.Trend($"card:{key}", request);
+        var values = answer.Result?.Series.FirstOrDefault()?.Values;
+        var stats = values != null ? TrendsMath.Stats(values, answer.Result!.Timestamps) : null;
+
+        // The title, and under it the value now (large) and its change.
+        ImGui.BeginGroup();
+        Colored(Dim, title);
+        if (open && stats?.Current != null)
         {
-            Colored(Dim, "Not recorded for this.");
-            return;
-        }
-        var (result, error, loading) = reader.Trend($"card:{key}", request);
-        var values = result?.Series.FirstOrDefault()?.Values;
-        var stats = values != null ? TrendsMath.Stats(values, result!.Timestamps) : null;
-        if (stats?.Current != null)
-        {
-            ImGui.SameLine(0, 14 * ImGuiHelpers.GlobalScale);
-            Tinted(TrendValueColor(metricKey), TrendsMath.Full(stats.Current));
+            using (Plugin.FigureFont?.Push())
+                Tinted(TrendValueColor(metricKey) ?? headingColor, TrendsMath.Full(stats.Current));
             ImGui.SameLine();
             ArrowChangeText(stats);
         }
-        if (ownDays)
+        ImGui.EndGroup();
+
+        // The buttons at the right.
+        var style = ImGui.GetStyle();
+        float ButtonWidth(string text) => ImGui.CalcTextSize(text).X + style.FramePadding.X * 2;
+        var dayLabels = new[] { 7, 30, 90 }.Select(d => $"{d} d").ToList();
+        var hideLabel = open ? "Hide" : "Show chart";
+        var width = ButtonWidth("Open in Trends") + (openKey != null ? style.ItemSpacing.X + ButtonWidth(hideLabel) : 0)
+            + (open && ownDays ? dayLabels.Sum(ButtonWidth) + 2 * (dayLabels.Count - 1) + style.ItemSpacing.X : 0);
+        ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetWindowContentRegionMax().X - width));
+        if (open && ownDays)
+        {
             foreach (var d in new[] { 7, 30, 90 })
             {
-                ImGui.SameLine(0, d == 7 ? 14 * ImGuiHelpers.GlobalScale : 2);
-                using (ImRaii.PushColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive], days == d))
+                if (d != 7) ImGui.SameLine(0, 2);
+                using (ImRaii.PushColor(ImGuiCol.Button, style.Colors[(int)ImGuiCol.ButtonActive], days == d))
                 {
-                    if (ImGui.SmallButton($"{d} d##card{key}{d}")) cardDays[key] = d;
+                    if (ImGui.Button($"{d} d##card{key}{d}")) cardDays[key] = d;
                 }
             }
-        ImGui.SameLine(0, 14 * ImGuiHelpers.GlobalScale);
-        if (ImGui.SmallButton($"Open in Trends##card{key}"))
+            ImGui.SameLine();
+        }
+        if (ImGui.Button($"Open in Trends##card{key}"))
             OpenTrends(metricKey, scope == "character" ? "characters" : scope == "fc" ? "fcs" : "fleet", subjectId, days >= 365 ? "1y" : days >= 90 ? "90d" : days >= 30 ? "30d" : "7d");
-        if (error != null) Colored(Amber, $"Could not load this chart: {error}");
-        else if (result == null) Colored(Dim, "Loading...");
+        if (openKey != null)
+        {
+            ImGui.SameLine();
+            if (ImGui.Button($"{hideLabel}##cardOpen{key}"))
+            {
+                config.TrendCardsOpen[openKey] = !open;
+                config.Save();
+            }
+        }
+        if (!open) return;
+
+        if (request == null) Colored(Dim, "Not recorded for this.");
+        else if (answer.Error != null) Colored(Amber, $"Could not load this chart: {answer.Error}");
+        else if (answer.Result == null) Colored(Dim, "Loading...");
         else if (stats?.Current == null) Colored(Dim, emptyNote);
-        else TrendChart($"card{key}", result.Timestamps, new List<(string, Vector4, IReadOnlyList<double?>)> { (title, TrendColors[0], values!) }, height, loading, zoomable: false);
+        else TrendChart($"card{key}", answer.Result.Timestamps, new List<(string, Vector4, IReadOnlyList<double?>)> { (title, TrendColors[0], values!) }, height, answer.Loading, zoomable: false);
     }
 
-    /// <summary>A chart at the top of a page, folded away until opened (remembered).</summary>
+    /// <summary>A chart at the top of a page, as the app's: shown until hidden with its Hide button (remembered).</summary>
     private void TrendCardSection(string title, string metricKey)
     {
-        var config = plugin.Configuration;
-        var key = $"page:{metricKey}";
-        var open = config.TrendCardsOpen.TryGetValue(key, out var kept) && kept;
-        ImGui.SetNextItemOpen(open);
-        var nowOpen = ImGui.CollapsingHeader($"{title}##trendCard{metricKey}");
-        if (nowOpen != open)
-        {
-            config.TrendCardsOpen[key] = nowOpen;
-            config.Save();
-        }
-        if (!nowOpen) return;
         reader.ReadTrendsIfDue();
-        TrendCard(title, metricKey, "fleet", null, 30, 150 * ImGuiHelpers.GlobalScale, ownDays: true);
+        ImGui.Spacing();
+        TrendCard(title, metricKey, "fleet", null, 30, 150 * ImGuiHelpers.GlobalScale, ownDays: true, openKey: $"page:{metricKey}");
         ImGui.Spacing();
     }
 
