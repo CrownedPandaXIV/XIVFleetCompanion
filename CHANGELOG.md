@@ -3,6 +3,14 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.24 - 2026-12-14
+
+### Changed
+- **Tables stretch across the window again,** with their scrollbar at the window's right edge: in 2.7.23 they stopped
+  after their last column, which left their scrollbar in the middle of the window.
+- **Chart cards side by side** (a character's or Free Company's own trends) keep their buttons at their own right
+  edge, rather than over the next card.
+
 ## 2.7.23 - 2026-12-14
 
 ### Changed
