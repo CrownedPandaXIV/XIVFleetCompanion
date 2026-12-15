@@ -1,5 +1,6 @@
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ImGuiFileDialog;
+using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using System;
 using System.Collections.Generic;
@@ -116,10 +117,13 @@ internal static class Ui
         if (Capture != null) return;
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
-        var y = max.Y + 1;
+        // Square dots with clear gaps between them, sized to the display scale (fixed 2-pixel dashes ran together into a
+        // line when scaled up).
+        var dot = Math.Max(1f, MathF.Round(ImGuiHelpers.GlobalScale));
+        var y = MathF.Round(max.Y + dot);
         var color = ImGui.GetColorU32(ImGuiCol.Text, 0.6f);
         var draw = ImGui.GetWindowDrawList();
-        for (var x = min.X; x < max.X; x += 4) draw.AddLine(new Vector2(x, y), new Vector2(Math.Min(x + 2, max.X), y), color);
+        for (var x = MathF.Round(min.X); x + dot <= max.X; x += dot * 3) draw.AddRectFilled(new Vector2(x, y), new Vector2(x + dot, y + dot), color);
     }
 
     public static Scope Combo(string label, string preview, ImGuiComboFlags flags = ImGuiComboFlags.None)

@@ -150,12 +150,28 @@ public sealed class FleetTable<T>
     public List<FleetColumn<T>> Shown()
     {
         var list = new List<FleetColumn<T>>();
-        if (config.TableColumns.TryGetValue(id, out var keys))
+        // The choice shared with the app and the other PCs (by column label), else the one saved here.
+        List<string>? keys = null;
+        HashSet<string>? known = null;
+        var (shared, choice) = SharedColumns.Get(SharedName);
+        if (shared)
+        {
+            if (choice != null)
+            {
+                keys = choice.Shown.Select(l => columns.FirstOrDefault(c => SharedId(c) == l)?.Key).OfType<string>().ToList();
+                known = new HashSet<string>(columns.Where(c => choice.Known.Contains(SharedId(c))).Select(c => c.Key));
+            }
+        }
+        else if (config.TableColumns.TryGetValue(id, out var mine))
+        {
+            keys = mine;
+            known = config.TableColumnsKnown.TryGetValue(id, out var k2) ? new HashSet<string>(k2) : null;
+        }
+        if (keys != null)
         {
             list.AddRange(keys.Select(k => columns.FirstOrDefault(c => c.Key == k)).OfType<FleetColumn<T>>().Distinct());
             // A column added since the columns were chosen shows (where it sits by default), unless it's one that's
             // hidden to begin with; one hidden on purpose stays hidden.
-            var known = config.TableColumnsKnown.TryGetValue(id, out var k2) ? new HashSet<string>(k2) : null;
             for (var i = 0; i < columns.Count; i++)
             {
                 var c = columns[i];
@@ -175,7 +191,20 @@ public sealed class FleetTable<T>
         config.TableColumns[id] = shown.Select(c => c.Key).ToList();
         config.TableColumnsKnown[id] = columns.Select(c => c.Key).ToList();
         config.Save();
+        // For the app and the other PCs too: by label, with the table's own columns as the ones it knows.
+        SharedColumns.Choose(SharedName, shown.Select(SharedId).ToList(), columns.Select(SharedId).ToList(),
+            columns.Where(c => !extraGroups.ContainsKey(c.Key)).Select(SharedId).ToList());
     }
+
+    // How a column is named in the shared choice: a table's own column by its label (the app's keys differ, its labels
+    // match), an added one from the master list by its key (the same in the app; its label can be one of the table's
+    // own, as the character's Gil on the Retainers).
+    private string SharedId(FleetColumn<T> c) => extraGroups.ContainsKey(c.Key) ? c.Key : c.Label;
+
+    // The name this table's columns are shared under (the app's table name).
+    private string SharedName => ColumnChoices.SharedName(id);
+    // Whether the columns have been chosen (here, in the app or on another PC), so Reset columns has something to undo.
+    private bool HasChoice => SharedColumns.Get(SharedName) is (true, not null) || config.TableColumns.ContainsKey(id);
 
     /// <summary>The table's buttons, on the current line: Group by account (while not sorted) or Reset Sorting (while
     /// sorted), then Columns.</summary>
@@ -301,12 +330,13 @@ public sealed class FleetTable<T>
             ImGui.PopTextWrapPos();
         }
         ImGui.Spacing();
-        using (ImRaii.Disabled(!config.TableColumns.ContainsKey(id)))
+        using (ImRaii.Disabled(!HasChoice))
         {
             if (ImGui.Button("Reset columns"))
             {
                 config.TableColumns.Remove(id);
                 config.Save();
+                SharedColumns.Choose(SharedName, null, columns.Select(SharedId).ToList(), new List<string>());
             }
         }
         if (changed != null) Save(changed);

@@ -3,6 +3,15 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.27 - 2026-12-15
+
+### Changed
+- **Column choices are shared with the app and every PC:** the columns shown in a table, and their order, are kept in
+  the database, so hiding, adding or moving one (or Reset columns) shows the same in the app and on the other PCs.
+  Until a table's columns are changed after updating, each side keeps its own choice. Needs app 1.13.18.
+- **The dotted line under a value with a hover** (Avg ilvl on the Retainers page, and elsewhere) has clear gaps at any
+  display scale, as the app's; scaled up, it had run together into a solid line.
+
 ## 2.7.26 - 2026-12-15
 
 ### Fixed

@@ -2851,6 +2851,26 @@ internal static partial class Program
         mine.ShouldBeRemoved = true;
         Check(InfoBarEntry.NotLive(mine, others) == "it was marked for removal (the copy before the update removing it)",
             "info bar: an entry marked for removal (handed over from the copy before an update) is taken again");
+        // Column choices shared with the app (the same cases as its tests/column-choices.test.js).
+        static bool Same(List<string> a, params string[] b) => a.SequenceEqual(b);
+        var fresh = ColumnChoices.Merge(null, new[] { "Owner", "Gil", "Gil" }, new[] { "Owner", "Gil", "Status" }, new[] { "Owner", "Gil", "Status" });
+        Check(Same(fresh.Shown, "Owner", "Gil") && Same(fresh.Known, "Owner", "Gil", "Status"), "column choices: a new choice with nothing saved is kept as made");
+        var priced = new ColumnChoice(new() { "Item", "Market board", "Need", "Cheapest", "Held in" }, new() { "Item", "Need", "Held in", "Market board", "Cheapest" });
+        var plain = ColumnChoices.Merge(priced, new[] { "Need", "Item" }, new[] { "Item", "Need", "Held in" }, new[] { "Item", "Need", "Held in" });
+        Check(Same(plain.Shown, "Need", "Cheapest", "Item", "Market board") && Same(plain.Known, "Item", "Need", "Held in", "Market board", "Cheapest")
+              && Same(ColumnChoices.Merge(new ColumnChoice(new() { "A", "B", "X" }, new()), new[] { "A" }, new[] { "A", "B" }, new[] { "A", "B" }).Shown, "A", "X")
+              && Same(ColumnChoices.Merge(new ColumnChoice(new() { "X", "A", "B" }, new()), new[] { "B", "A" }, new[] { "A", "B" }, new[] { "A", "B" }).Shown, "X", "B", "A"),
+            "column choices: columns a table doesn't have stay after the column they followed: " + string.Join(", ", plain.Shown));
+        var written = ColumnChoices.Parse(ColumnChoices.Write(new ColumnChoice(new() { "Owner", "Gil" }, new() { "Owner" })));
+        Check(written != null && Same(written.Shown, "Owner", "Gil") && Same(written.Known, "Owner") && ColumnChoices.Parse("") == null
+              && ColumnChoices.Parse("not json") == null && ColumnChoices.Parse("{\"known\":[]}") == null
+              && ColumnChoices.Parse("{\"shown\":[\"A\",3],\"known\":\"x\"}") is { } odd && Same(odd.Shown, "A") && odd.Known.Count == 0,
+            "column choices: read and written as JSON; anything else reads as nothing");
+        Check(ColumnChoices.SharedName("retainers") == "retainers" && ColumnChoices.SharedName("fcs") == "fcDirectory"
+              && ColumnChoices.SharedName("marketUnsoldLive") == "marketListings" && ColumnChoices.SharedName("partsCraftAhead") == "partsSummary"
+              && ColumnChoices.SharedName("partsAhead") == "partsDetail" && ColumnChoices.SharedName("shoppingCraftPriced") == "shoppingCraft"
+              && ColumnChoices.SharedName("lootSubsLive") == "lootSubs" && ColumnChoices.SharedName("inventoryTotals") == "fleetInventory",
+            "column choices: shared under the app's table names");
         await Exec(conn, @"CREATE VIEW fleet_alerts_view AS SELECT * FROM (VALUES ('danger'::text, 'house'::text, 'Cute Kittehs!'::text, 'not entered'::text, 33))
             AS t(level, kind, subject, detail, weight)");
         var read = await FleetReader.ReadAlerts(conn);

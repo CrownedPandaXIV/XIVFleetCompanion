@@ -183,6 +183,8 @@ namespace XIVFleetCompanion
         private readonly Universalis universalis = new();
 
         public FleetRead<List<SubRow>> Subs { get; private set; } = new(null, null, null);
+        /// <summary>The tables' column choices shared with the app (fleet_column_choices_view), by table name.</summary>
+        public FleetRead<Dictionary<string, ColumnChoice>> ColumnChoicesRead { get; private set; } = new(null, null, null);
         public FleetRead<List<SupplyRow>> Supplies { get; private set; } = new(null, null, null);
         public FleetRead<CreditsRead> Credits { get; private set; } = new(null, null, null);
         public FleetRead<SummaryRow> Summary { get; private set; } = new(null, null, null);
@@ -403,6 +405,8 @@ namespace XIVFleetCompanion
                     // On the fleet file, cs is the file (for its daily backup).
                     if (keeper != null) await keeper.RunIfDueAsync(conn, Db.IsFile(conn) ? cs : null);
                     await CheckInIfDue(conn);
+                    // Every time (a small read): the columns chosen in the app or on another PC show here too.
+                    ColumnChoicesRead = await Read(conn, ReadColumnChoices, ColumnChoicesRead);
                     if (subs)
                     {
                         Subs = await Read(conn, ReadSubs, Subs);
@@ -550,6 +554,20 @@ namespace XIVFleetCompanion
         private static DateTime? Time(DbDataReader r, string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : Db.Time(r, i).ToLocalTime(); }
         /// <summary>A time column by its place, in local time (null when empty).</summary>
         public static DateTime? TimeAt(DbDataReader r, int i) => r.IsDBNull(i) ? null : Db.Time(r, i).ToLocalTime();
+
+        public static async Task<Dictionary<string, ColumnChoice>> ReadColumnChoices(DbConnection conn)
+        {
+            var choices = new Dictionary<string, ColumnChoice>();
+            await using var cmd = Db.Cmd("SELECT choice, value FROM fleet_column_choices_view", conn);
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+            {
+                var key = Text(r, "choice");
+                if (key.StartsWith(ColumnChoices.Prefix, StringComparison.Ordinal) && ColumnChoices.Parse(TextOrNull(r, "value")) is { } choice)
+                    choices[key[ColumnChoices.Prefix.Length..]] = choice;
+            }
+            return choices;
+        }
 
         public static async Task<FleetSettings> ReadSettings(DbConnection conn)
         {
@@ -1229,6 +1247,47 @@ namespace XIVFleetCompanion
                 catch (Exception)
                 {
                     // Tried again the next time the list is worked out.
+                }
+            });
+        }
+
+        // Column choices waiting to be saved, the latest for each table (FleetTable's Columns). Apart from Edit, so moving
+        // columns one after another isn't turned away as "another change is still being saved".
+        private readonly Dictionary<string, Func<DbConnection, Task>> columnSaves = new();
+        private bool columnSaving;
+        /// <summary>Why the last column choice couldn't be saved for the app and the other PCs (null: it was).</summary>
+        public string? ColumnSaveError { get; private set; }
+
+        /// <summary>Saves a table's column choice in the background; a later one for the same table replaces it.</summary>
+        public void SaveColumnsSoon(string table, Func<DbConnection, Task> save)
+        {
+            lock (columnSaves)
+            {
+                columnSaves[table] = save;
+                if (columnSaving) return;
+                columnSaving = true;
+            }
+            Task.Run(async () =>
+            {
+                while (true)
+                {
+                    List<Func<DbConnection, Task>> batch;
+                    lock (columnSaves)
+                    {
+                        if (columnSaves.Count == 0) { columnSaving = false; return; }
+                        batch = columnSaves.Values.ToList();
+                        columnSaves.Clear();
+                    }
+                    var cs = connectionString();
+                    if (cs == null) continue;
+                    try
+                    {
+                        await using var conn = await OpenAsync(cs);
+                        foreach (var save in batch) await save(conn);
+                        ColumnSaveError = null;
+                    }
+                    catch (PostgresException ex) { ColumnSaveError = ex.MessageText; }
+                    catch (Exception ex) { ColumnSaveError = ex.Message; }
                 }
             });
         }

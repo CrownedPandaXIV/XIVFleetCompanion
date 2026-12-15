@@ -23,6 +23,7 @@ DROP VIEW IF EXISTS fleet_settings_view;
 DROP VIEW IF EXISTS fleet_shopping_held_view;
 DROP VIEW IF EXISTS fleet_shopping_progress_view;
 DROP VIEW IF EXISTS fleet_shopping_choices_view;
+DROP VIEW IF EXISTS fleet_column_choices_view;
 DROP VIEW IF EXISTS fleet_voyage_returns_view;
 DROP VIEW IF EXISTS fleet_rankup_history_view;
 DROP VIEW IF EXISTS fleet_rankup_forecast_view;
@@ -892,6 +893,9 @@ SELECT setting_value AS progress FROM tier3_settings WHERE setting_key = 'shoppi
 CREATE VIEW fleet_shopping_choices_view AS
 SELECT setting_key AS choice, setting_value AS value FROM tier3_settings
 WHERE setting_key IN ('shopping_buy_from_vendors', 'shopping_show_held', 'shopping_price_scope');
+
+CREATE VIEW fleet_column_choices_view AS
+SELECT setting_key AS choice, setting_value AS value FROM tier3_settings WHERE setting_key LIKE 'columns:%';
 
 -- ---- The shared settings (db/views.sql has the details) ----
 

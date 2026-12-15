@@ -63,6 +63,10 @@ public partial class MainWindow : Window, IDisposable
         TableCells.Gil = GilCell;
         settings = new SettingsTab(plugin);
         reader = plugin.Fleet;
+        // Column choices are saved for the app and the other PCs too (SharedColumns, ColumnChoices).
+        var fleet = reader;
+        SharedColumns.Save = (table, shown, labels, known) =>
+            fleet.SaveColumnsSoon(table, conn => FleetEdits.SaveColumnChoice(conn, table, shown, labels, known));
     }
 
     public void Dispose() => settings.Dispose();
@@ -120,6 +124,7 @@ public partial class MainWindow : Window, IDisposable
 
     public override void Draw()
     {
+        SharedColumns.FromDatabase = reader.ColumnChoicesRead.Data;
         var folded = plugin.Configuration.SidebarFolded;
         var width = (folded ? 46f : 210f) * ImGuiHelpers.GlobalScale;
         var sidebarBg = Theme.SidebarBg(plugin.Configuration.Theme);
