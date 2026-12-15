@@ -170,7 +170,7 @@ public sealed class Plugin : IDalamudPlugin
 
         // The app's larger text: headings (as its page headings) and the summary boxes' big figures.
         HeadingFont = PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddDalamudDefaultFont(Dalamud.Interface.UiBuilder.DefaultFontSizePx * 1.45f, null)));
-        FigureFont = PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddDalamudDefaultFont(Dalamud.Interface.UiBuilder.DefaultFontSizePx * 1.35f, null)));
+        FigureFont = PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddDalamudDefaultFont(Dalamud.Interface.UiBuilder.DefaultFontSizePx * 2f, null)));
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
         // The settings and main window buttons in the plugin installer.
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;

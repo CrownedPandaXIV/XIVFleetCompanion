@@ -148,6 +148,7 @@ public partial class MainWindow
         var to = timestamps[^1];
         float X(double t) => (float)(left + (t - from) / (to - from) * (right - left));
         float Y(double v) => (float)(bottom - (v - low) / (high - low) * (bottom - top));
+        var baseY = low < 0 && high > 0 ? Y(0) : low >= 0 ? bottom : top;
         var draw = ImGui.GetWindowDrawList();
         var alpha = dimmed ? 0.5f : 1f;
         var grid = ImGui.GetColorU32(new Vector4(Dim.X, Dim.Y, Dim.Z, 0.18f));
@@ -184,7 +185,8 @@ public partial class MainWindow
                 var x0 = X(timestamps[i]);
                 var x1 = i + 1 < values.Count ? X(timestamps[i + 1]) : x0;
                 var y0 = Y(v);
-                if (lines.Count == 1 && x1 > x0) draw.AddRectFilled(new Vector2(x0, y0), new Vector2(x1, bottom), shade);
+                // Shaded down to 0 (not into the room left below it), as the app's.
+                if (lines.Count == 1 && x1 > x0) draw.AddRectFilled(new Vector2(x0, Math.Min(y0, baseY)), new Vector2(x1, Math.Max(y0, baseY)), shade);
                 if (x1 > x0) draw.AddLine(new Vector2(x0, y0), new Vector2(x1, y0), c, 2 * scale);
                 if (i + 1 < values.Count && values[i + 1] is double next) draw.AddLine(new Vector2(x1, y0), new Vector2(x1, Y(next)), c, 2 * scale);
             }
@@ -450,33 +452,33 @@ public partial class MainWindow
         if (lines.Count == 1)
         {
             var s = TrendsMath.Stats(lines[0].Item3, result.Timestamps);
-            // Three blocks, a small label over a large number, as the app's.
+            // Three blocks side by side at the left, 40 apart, a small label over a large number, as the app's.
             ImGui.Spacing();
-            using (var cards = ImRaii.Table("##trendFigures", 3, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.PadOuterX))
-            {
-                if (cards)
-                {
-                    ImGui.TableNextColumn();
-                    Colored(softColor, "Now");
-                    using (Plugin.FigureFont?.Push())
-                        Tinted(TrendValueColor(metric.Key), TrendsMath.Full(s.Current));
-                    ImGui.TableNextColumn();
-                    Colored(softColor, "Change over this span");
-                    using (Plugin.FigureFont?.Push())
-                        Ui.Text(Signed(s.Change));
-                    if (s.Percent != null) { ImGui.SameLine(); ChangeText(s); }
-                    ImGui.TableNextColumn();
-                    Colored(softColor, RateLabel(metric.Key));
-                    Hover(RateHint(metric.Key));
-                    using (Plugin.FigureFont?.Push())
-                        Ui.Text(Signed(Rate(metric.Key, s)));
-                }
-            }
+            ImGui.BeginGroup();
+            Colored(softColor, "Now");
+            using (Plugin.FigureFont?.Push())
+                Tinted(TrendValueColor(metric.Key), TrendsMath.Full(s.Current));
+            ImGui.EndGroup();
+            ImGui.SameLine(0, 40 * scale);
+            ImGui.BeginGroup();
+            Colored(softColor, "Change over this span");
+            using (Plugin.FigureFont?.Push())
+                Ui.Text(Signed(s.Change));
+            if (s.Percent != null) { ImGui.SameLine(); ChangeText(s); }
+            ImGui.EndGroup();
+            ImGui.SameLine(0, 40 * scale);
+            ImGui.BeginGroup();
+            Colored(softColor, RateLabel(metric.Key));
+            Hover(RateHint(metric.Key));
+            using (Plugin.FigureFont?.Push())
+                Ui.Text(Signed(Rate(metric.Key, s)));
+            ImGui.EndGroup();
         }
         if (trendTable)
         {
             TableExportUi.Button("trendTable", metric.Label, () => TableCapture.Run(() => DrawTrendTable(result, lines)));
             DrawTrendTable(result, lines);
+            Colored(Dim, "Drag the bottom-right corner of the table to make it taller or shorter.");
         }
         else
         {
@@ -546,25 +548,50 @@ public partial class MainWindow
     // The chart as a table: each time and every line's value then.
     private void DrawTrendTable(TrendResult result, List<(string Name, Vector4 Color, IReadOnlyList<double?> Values)> lines)
     {
-        var height = 320 * ImGuiHelpers.GlobalScale;
-        using var table = Ui.Table("##trendTable", lines.Count + 1, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Resizable,
-            new Vector2(0, height));
-        if (!table) return;
-        Ui.ScrollFreeze(1, 1);
-        Ui.SetupColumn("Time");
-        foreach (var l in lines) Ui.SetupColumn(l.Name);
-        Ui.HeadersRow();
-        for (var i = 0; i < result.Timestamps.Count; i++)
+        var scale = ImGuiHelpers.GlobalScale;
+        // As tall as last dragged (at least 160), as the app's table box.
+        var height = Math.Clamp(plugin.Configuration.TrendTableHeight, 160, 4000) * scale;
+        using (var table = Ui.Table("##trendTable", lines.Count + 1, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Resizable,
+            new Vector2(0, height)))
         {
-            Ui.NextRow();
-            Ui.NextColumn();
-            Ui.Text(TrendTime(result.Timestamps[i]));
-            foreach (var l in lines)
+            if (!table) return;
+            Ui.ScrollFreeze(1, 1);
+            Ui.SetupColumn("Time");
+            foreach (var l in lines) Ui.SetupColumn(l.Name);
+            Ui.HeadersRow();
+            for (var i = 0; i < result.Timestamps.Count; i++)
             {
+                Ui.NextRow();
                 Ui.NextColumn();
-                TableCells.Right(TrendsMath.Full(l.Values[i]), l.Values[i] == null ? Dim : null);
+                Ui.Text(TrendTime(result.Timestamps[i]));
+                foreach (var l in lines)
+                {
+                    Ui.NextColumn();
+                    TableCells.Right(TrendsMath.Full(l.Values[i]), l.Values[i] == null ? Dim : null);
+                }
             }
         }
+        if (TableCapture.Current != null) return;
+        // The corner to drag: three short slanted lines at the table's bottom right, as a browser's resize corner.
+        var min = ImGui.GetItemRectMin();
+        var max = ImGui.GetItemRectMax();
+        var grip = 14 * scale;
+        ImGui.SetCursorScreenPos(new Vector2(max.X - grip, max.Y - grip));
+        ImGui.InvisibleButton("##trendTableGrip", new Vector2(grip, grip));
+        var hot = ImGui.IsItemHovered() || ImGui.IsItemActive();
+        if (hot) ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeNs);
+        if (ImGui.IsItemActive())
+            plugin.Configuration.TrendTableHeight = Math.Clamp(plugin.Configuration.TrendTableHeight + ImGui.GetIO().MouseDelta.Y / scale, 160, 4000);
+        if (ImGui.IsItemDeactivated()) plugin.Configuration.Save();
+        var color = ImGui.GetColorU32(hot ? HeadingColorOrText : Dim);
+        var draw = ImGui.GetWindowDrawList();
+        for (var k = 1; k <= 3; k++)
+        {
+            var d = grip * k / 3.5f;
+            draw.AddLine(new Vector2(max.X - 2 * scale - d, max.Y - 2 * scale), new Vector2(max.X - 2 * scale, max.Y - 2 * scale - d), color, 1);
+        }
+        ImGui.SetCursorScreenPos(new Vector2(min.X, max.Y + ImGui.GetStyle().ItemSpacing.Y));
+        ImGui.Dummy(Vector2.Zero);
     }
 
     // ---- A compact chart (the cards on other pages and a character's or Free Company's own trends) ----

@@ -37,6 +37,8 @@ public class Configuration : IPluginConfiguration
     public string? TrendsMetric { get; set; } = null;
     public string? TrendsRange { get; set; } = null;
     public Dictionary<string, bool> TrendCardsOpen { get; set; } = new();
+    /// <summary>The Trends table's height (unscaled), dragged at its bottom-right corner, as the app's.</summary>
+    public float TrendTableHeight { get; set; } = 420;
     // The Parts page's Look ahead (0, 3, 7 or 14 days), kept as the app keeps its own.
     public int PartsAheadDays { get; set; } = 0;
     public bool ShoppingBuyFromVendors { get; set; } = false;

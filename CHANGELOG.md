@@ -3,6 +3,21 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.29 - 2026-12-15
+
+### Changed
+- **Large figures are bigger,** about twice the size of the text around them, as the app's Trends figures: on Trends,
+  the trend cards, the Summary's cards and boxes, and the Voyage Planner's boxes.
+- **Trends, Now / Change over this span / Gained a day** sit together at the left, as the app's, rather than spread
+  across the window.
+- **Trends table:** drag its bottom-right corner to make it taller or shorter (remembered), as the app's; it starts
+  taller, as the app's does.
+
+### Fixed
+- **Labels over fields** (Trends' Value, Show, Time span and View, and the Voyage Planner's): those after the first sat
+  a couple of pixels lower than the first, and their fields with them.
+- **Trends chart:** the shading stops at 0 instead of running on into the room left below it.
+
 ## 2.7.28 - 2026-12-15
 
 ### Changed

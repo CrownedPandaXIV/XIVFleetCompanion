@@ -619,7 +619,11 @@ public partial class MainWindow : Window, IDisposable
     private static void LabelAbove(string label, System.Action field)
     {
         ImGui.BeginGroup();
-        Colored(softColor, label);
+        // Drawn, with room kept for it, rather than as text: text placed beside a field drops a few pixels to line up with
+        // the field's text, which put every label (and its field) after the first a little lower than the first.
+        var size = ImGui.CalcTextSize(label);
+        ImGui.GetWindowDrawList().AddText(ImGui.GetCursorScreenPos(), ImGui.GetColorU32(softColor), label);
+        ImGui.Dummy(size);
         field();
         ImGui.EndGroup();
     }
