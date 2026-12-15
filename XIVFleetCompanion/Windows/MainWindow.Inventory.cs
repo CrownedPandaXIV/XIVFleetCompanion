@@ -277,9 +277,11 @@ public partial class MainWindow
     private void DrawFleetTotals()
     {
         reader.ReadItemTotalsIfDue();
-        FleetTotalsTable.DrawControls();
-        FilterBox(ref inventoryFilter, "inventory");
+        // Filter, Hide equipped gear, then Columns and Export, as the app's.
+        FilterBox(ref inventoryFilter, "inventory", sameLine: false);
         HideEquippedBox();
+        ImGui.SameLine(0, 16 * ImGuiHelpers.GlobalScale);
+        FleetTotalsTable.DrawControls();
         ReadLine(reader.ItemTotals, FleetReader.ListsEvery);
         var read = reader.ItemTotals.Data;
         if (read == null) return;
@@ -309,6 +311,8 @@ public partial class MainWindow
     });
     // The column every item's table is sorted by (a heading clicked in any of them), as the app's one sort for all.
     private (string Key, bool Ascending)? whereSort;
+    // The items Where Is It? showed last, for its Export button (drawn above them).
+    private List<ItemPlaces> whereExport = new();
 
     private void DrawWhereIsIt()
     {
@@ -320,6 +324,20 @@ public partial class MainWindow
         HideEquippedBox();
         ImGui.SameLine();
         WhereColumns.ColumnsButton();
+        // Export beside Columns, as the app's; it exports the items shown last.
+        ImGui.SameLine();
+        TableExportUi.Button("whereIsIt", "Where is it", () =>
+        {
+            var shownNow = WhereColumns.Shown().Select(c => c.Key).ToList();
+            var heads = new Dictionary<string, string> { ["who"] = "Character / FC", ["where"] = "Where", ["qty"] = "Quantity" };
+            var rows = new List<List<string>> { new[] { "Item" }.Concat(shownNow.Select(k => heads[k])).ToList() };
+            foreach (var item in whereExport)
+                foreach (var p in item.Places)
+                    rows.Add(new[] { item.Name }.Concat(shownNow.Select(k => k == "who" ? $"{WhoText(p)}{(p.World.Length > 0 ? $" ({p.World})" : "")}" : k == "where" ? p.Where
+                        : p.Quantity.ToString("N0", CultureInfo.CurrentCulture))).ToList());
+            return rows;
+        });
+        whereExport = new List<ItemPlaces>();
         var held = reader.HeldItems.Data;
         var term = whereIsItSearch.Trim();
         if (term.Length >= 2 && held == null && reader.HeldItems.Error == null)
@@ -366,21 +384,12 @@ public partial class MainWindow
             return (all, items, WhereWidths(stacks, all));
         }, stacks, plugin.Configuration.HideEquippedGear, ImGui.GetFontSize());
         var shown = WhereColumns.Shown().Select(c => c.Key).ToList();
-        TableExportUi.Button("whereIsIt", "Where is it", () =>
-        {
-            var heads = new Dictionary<string, string> { ["who"] = "Character / FC", ["where"] = "Where", ["qty"] = "Quantity" };
-            var rows = new List<List<string>> { new[] { "Item" }.Concat(shown.Select(k => heads[k])).ToList() };
-            foreach (var item in items)
-                foreach (var p in item.Places)
-                    rows.Add(new[] { item.Name }.Concat(shown.Select(k => k == "who" ? $"{WhoText(p)}{(p.World.Length > 0 ? $" ({p.World})" : "")}" : k == "where" ? p.Where
-                        : p.Quantity.ToString("N0", CultureInfo.CurrentCulture))).ToList());
-            return rows;
-        });
+        whereExport = items;
         if (items.Count == 0) Ui.Text("Only equipped gear matches.");
         foreach (var item in items)
         {
-            // "Cobalt Ingot   1,234 in 5 places", as the app's.
-            if (!ImGui.CollapsingHeader($"{item.Name}   {item.Total:N0} in {item.Places.Count} place{(item.Places.Count == 1 ? "" : "s")}##where{item.ItemId}", ImGuiTreeNodeFlags.DefaultOpen)) continue;
+            // "Cobalt Ingot  1,234 in 5 places": the name as a heading and the count dim after it, as the app's.
+            HeadingWithNote(item.Name, $"{item.Total:N0} in {item.Places.Count} place{(item.Places.Count == 1 ? "" : "s")}");
             var groups = whereByAccount ? FleetOrder.ByAccount(item.Places, p => p.Account) : new List<(string, List<ItemPlace>)> { ("", item.Places) };
             using var table = Ui.Table($"##whereTable{item.ItemId}|{string.Join(",", shown)}", shown.Count, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.Sortable | ImGuiTableFlags.SortTristate | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Resizable);
             if (!table) continue;
@@ -423,7 +432,7 @@ public partial class MainWindow
                         Ui.NextColumn();
                         if (k == "who") CharacterCell(WhoText(p), p.World);
                         else if (k == "where") Ui.Text(p.Where);
-                        else Ui.Text(p.Quantity.ToString("N0", CultureInfo.CurrentCulture));
+                        else TableCells.Right(p.Quantity.ToString("N0", CultureInfo.CurrentCulture));
                     }
                 }
             }
@@ -443,7 +452,8 @@ public partial class MainWindow
         var font = ImGui.GetFontSize();
         if (ReferenceEquals(whereWidthsFor, data) && whereWidthsFont == font) return whereWidths;
         float Width(string text) => ImGui.CalcTextSize(text).X;
-        var w = new[] { Width("Character / FC"), Width("World"), Width("Where") };
+        // The titles as drawn (in capitals), so a short column's title isn't cut off.
+        var w = new[] { Width("CHARACTER / FC"), Width("WORLD"), Width("WHERE") };
         foreach (var p in items.SelectMany(i => i.Places))
         {
             w[0] = Math.Max(w[0], Math.Max(Width($"{WhoText(p)} {p.World}"), Width(p.Account.Length > 0 ? p.Account : "Ungrouped")));

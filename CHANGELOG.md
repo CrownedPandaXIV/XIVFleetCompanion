@@ -3,6 +3,16 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.28 - 2026-12-15
+
+### Changed
+- **Inventory, Where Is It?:** each item's name is a heading with its count dim after it, as the app's (no longer a bar
+  that folds away); quantities sit at the right of their column; Export sits beside Columns on the top row.
+- **Inventory, Fleet:** the top row is Filter, Hide equipped gear, Columns and Export, as the app's.
+
+### Fixed
+- **Inventory, Where Is It?:** the Where column is wide enough for its title (it showed "WHE...").
+
 ## 2.7.27 - 2026-12-15
 
 ### Changed
