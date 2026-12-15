@@ -337,6 +337,42 @@ public sealed class FleetTable<T>
     // One line of the table: a row, or an account's heading.
     private readonly record struct Line(T Row, string? Heading, Vector4? Note = null);
 
+    // An account's heading over its row: the name (before the first " · ") in the heading font and colour, the rest dim
+    // on the same baseline, a line across the top of the row; cut at the table's right edge (all of it on hover).
+    private static void DrawHeading(string heading, float tableRight)
+    {
+        var split = heading.IndexOf(" · ", StringComparison.Ordinal);
+        var name = split < 0 ? heading : heading[..split];
+        var rest = split < 0 ? "" : heading[split..];
+        var style = ImGui.GetStyle();
+        var at = ImGui.GetCursorScreenPos();
+        var right = Math.Min(tableRight, ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X);
+        var rowTop = at.Y - style.CellPadding.Y;
+        var rowBottom = rowTop + ImGui.GetFrameHeight() + 2 * style.CellPadding.Y;
+        var draw = ImGui.GetWindowDrawList();
+        var left = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMin().X - ImGui.GetScrollX();
+        draw.PushClipRect(new Vector2(Math.Max(left, at.X - style.CellPadding.X), rowTop), new Vector2(right, rowBottom), false);
+        draw.AddLine(new Vector2(at.X - style.CellPadding.X, rowTop), new Vector2(right, rowTop), ImGui.GetColorU32(ImGuiCol.Border), 1f);
+        var restSize = ImGui.CalcTextSize(rest);
+        float nameWidth, nameHeight;
+        using (Plugin.HeadingFont?.Push())
+        {
+            var nameSize = ImGui.CalcTextSize(name);
+            nameWidth = nameSize.X;
+            nameHeight = nameSize.Y;
+            // Centred in the row.
+            var nameTop = rowTop + Math.Max(0, (rowBottom - rowTop - nameHeight) / 2);
+            draw.AddText(new Vector2(at.X, nameTop), ImGui.GetColorU32(MainWindow.HeadingColorOrText), name);
+            at.Y = nameTop;
+        }
+        if (rest.Length > 0)
+            draw.AddText(new Vector2(at.X + nameWidth, at.Y + nameHeight - restSize.Y - 1), ImGui.GetColorU32(Ui.SoftColor), rest);
+        draw.PopClipRect();
+        if (at.X + nameWidth + restSize.X > right && ImGui.IsMouseHoveringRect(new Vector2(at.X, rowTop), new Vector2(right, rowBottom)))
+            ImGui.SetTooltip(heading);
+        ImGui.Dummy(new Vector2(1, ImGui.GetTextLineHeight()));
+    }
+
     /// <summary>Draws the table: rows in its own order, sorted by a clicked column or grouped by account. fitRows: only as
     /// tall as its rows, for a page with several tables one under another (the page scrolls instead); otherwise it fills
     /// the space left and scrolls itself.</summary>
@@ -462,11 +498,14 @@ public sealed class FleetTable<T>
                 }
                 if (line.Heading != null)
                 {
-                    // A band in the look's accent across the whole row.
+                    // An account's heading, as the app's: its name large in the heading colour, then the rest ("· 40
+                    // characters · synced by ...") dim, with a line above it across the table. Drawn over the row rather
+                    // than as the first cell's text, so it doesn't widen the first column to its own length.
                     Ui.SetColumnIndex(0);
-                    Ui.SetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetColorU32(ImGuiCol.Header));
-                    using (ImRaii.PushColor(ImGuiCol.Text, ImGui.GetColorU32(ImGuiCol.CheckMark)))
-                        Ui.Text(line.Heading);
+                    if (TableCapture.Current != null) { Ui.Text(line.Heading); continue; }
+                    // No row shading under it, as the app's heading.
+                    Ui.SetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetColorU32(ImGuiCol.WindowBg));
+                    DrawHeading(line.Heading, tableRight);
                     continue;
                 }
                 using var rowId = ImRaii.PushId(i);

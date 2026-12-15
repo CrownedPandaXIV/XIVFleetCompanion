@@ -73,16 +73,21 @@ public partial class MainWindow
     }
     private bool trendDetailOpen, trendDetailClose;
 
-    // The small chart button beside a character's or Free Company's name.
+    // The small chart button beside a character's or Free Company's name: the app's step line (no axes), dim, brighter
+    // when hovered.
     private void TrendButton(string kind, string id, string name)
     {
         ImGui.SameLine(0, ImGui.CalcTextSize(" ").X);
-        using (ImRaii.PushColor(ImGuiCol.Button, Vector4.Zero))
-        using (ImRaii.PushColor(ImGuiCol.Text, Dim))
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            if (ImGui.SmallButton($"{FontAwesomeIcon.ChartLine.ToIconString()}##trend{kind}{id}")) OpenTrendDetail(kind, id, name);
-        }
+        var size = ImGui.GetTextLineHeight();
+        var at = ImGui.GetCursorScreenPos();
+        if (ImGui.InvisibleButton($"##trend{kind}{id}", new Vector2(size, size))) OpenTrendDetail(kind, id, name);
+        var color = ImGui.GetColorU32(ImGui.IsItemHovered() ? headingColor ?? ImGui.GetStyle().Colors[(int)ImGuiCol.Text] : Dim);
+        // The app's 14 x 14 path: M1 11 H4 V7 H7 V9 H10 V3 H13, scaled to the line.
+        var k = size / 14f;
+        var points = new[] { (1, 11), (4, 11), (4, 7), (7, 7), (7, 9), (10, 9), (10, 3), (13, 3) }
+            .Select(p => at + new Vector2(p.Item1 * k, p.Item2 * k)).ToArray();
+        var draw = ImGui.GetWindowDrawList();
+        for (var i = 1; i < points.Length; i++) draw.AddLine(points[i - 1], points[i], color, Math.Max(1f, 1.6f * k));
         Hover($"Show trends for {name}");
     }
 

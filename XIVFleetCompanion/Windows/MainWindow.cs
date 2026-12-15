@@ -106,6 +106,8 @@ public partial class MainWindow : Window, IDisposable
         softColor = palette.Dim;
     }
     private static Vector4? headingColor;
+    // The look's heading colour, or the text colour in a look without one (for the tables' account headings).
+    internal static Vector4 HeadingColorOrText => headingColor ?? ImGui.GetStyle().Colors[(int)ImGuiCol.Text];
     private static Vector4 softColor = new(0.62f, 0.64f, 0.68f, 1f);
     public override void PostDraw()
     {

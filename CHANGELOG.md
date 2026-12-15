@@ -3,6 +3,14 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.25 - 2026-12-15
+
+### Changed
+- **Account headings in tables as the app's:** the account's name large in the heading colour, then its count and
+  who syncs it dim, under a line, in place of the coloured band. The first column (the drag handle and ×) is no
+  longer as wide as that line.
+- **The trends button beside a name** is the app's small step line, without the box.
+
 ## 2.7.24 - 2026-12-14
 
 ### Changed
