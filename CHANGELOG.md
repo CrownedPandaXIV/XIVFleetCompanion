@@ -3,6 +3,12 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.26 - 2026-12-15
+
+### Fixed
+- **An account's heading scrolled out of a table showed over what's above it** (the chart on the Character Roster),
+  as did a note across a row. They now stay inside the table's rows.
+
 ## 2.7.25 - 2026-12-15
 
 ### Changed

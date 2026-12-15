@@ -351,7 +351,11 @@ public sealed class FleetTable<T>
         var rowBottom = rowTop + ImGui.GetFrameHeight() + 2 * style.CellPadding.Y;
         var draw = ImGui.GetWindowDrawList();
         var left = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMin().X - ImGui.GetScrollX();
-        draw.PushClipRect(new Vector2(Math.Max(left, at.X - style.CellPadding.X), rowTop), new Vector2(right, rowBottom), false);
+        // Across the row (past the first cell's edge), but never above or below the rows in view: under the column
+        // headers when scrolled, it would be drawn over what's above the table.
+        var (clipTop, clipBottom) = (Math.Max(rowTop, draw.GetClipRectMin().Y), Math.Min(rowBottom, draw.GetClipRectMax().Y));
+        if (clipBottom <= clipTop) { ImGui.Dummy(new Vector2(1, ImGui.GetTextLineHeight())); return; }
+        draw.PushClipRect(new Vector2(Math.Max(left, at.X - style.CellPadding.X), clipTop), new Vector2(right, clipBottom), false);
         draw.AddLine(new Vector2(at.X - style.CellPadding.X, rowTop), new Vector2(right, rowTop), ImGui.GetColorU32(ImGuiCol.Border), 1f);
         var restSize = ImGui.CalcTextSize(rest);
         float nameWidth, nameHeight;
@@ -368,7 +372,7 @@ public sealed class FleetTable<T>
         if (rest.Length > 0)
             draw.AddText(new Vector2(at.X + nameWidth, at.Y + nameHeight - restSize.Y - 1), ImGui.GetColorU32(Ui.SoftColor), rest);
         draw.PopClipRect();
-        if (at.X + nameWidth + restSize.X > right && ImGui.IsMouseHoveringRect(new Vector2(at.X, rowTop), new Vector2(right, rowBottom)))
+        if (at.X + nameWidth + restSize.X > right && ImGui.IsMouseHoveringRect(new Vector2(at.X, clipTop), new Vector2(right, clipBottom)))
             ImGui.SetTooltip(heading);
         ImGui.Dummy(new Vector2(1, ImGui.GetTextLineHeight()));
     }
@@ -488,10 +492,13 @@ public sealed class FleetTable<T>
                     var right = Math.Min(tableRight, ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X);
                     var bottom = at.Y + ImGui.GetTextLineHeight();
                     // Not within the current clip (the first cell's): the line would be cut at the first column again.
-                    draw.PushClipRect(new Vector2(at.X, at.Y), new Vector2(right, bottom), false);
+                    // Nor above or below the rows in view (scrolled under the column headers).
+                    var (noteTop, noteBottom) = (Math.Max(at.Y, draw.GetClipRectMin().Y), Math.Min(bottom, draw.GetClipRectMax().Y));
+                    if (noteBottom <= noteTop) { ImGui.Dummy(new Vector2(1, ImGui.GetTextLineHeight())); continue; }
+                    draw.PushClipRect(new Vector2(at.X, noteTop), new Vector2(right, noteBottom), false);
                     draw.AddText(at, ImGui.GetColorU32(noteColor), line.Heading);
                     draw.PopClipRect();
-                    if (at.X + ImGui.CalcTextSize(line.Heading).X > right && ImGui.IsMouseHoveringRect(at, new Vector2(right, bottom)))
+                    if (at.X + ImGui.CalcTextSize(line.Heading).X > right && ImGui.IsMouseHoveringRect(new Vector2(at.X, noteTop), new Vector2(right, noteBottom)))
                         ImGui.SetTooltip(line.Heading);
                     ImGui.Dummy(new Vector2(1, ImGui.GetTextLineHeight()));
                     continue;
