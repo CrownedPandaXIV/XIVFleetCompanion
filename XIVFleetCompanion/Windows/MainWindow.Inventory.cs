@@ -400,7 +400,7 @@ public partial class MainWindow
             var flags = whereSort is { } ws && ws.Key == k ? (ws.Ascending ? ImGuiTableColumnFlags.DefaultSort | ImGuiTableColumnFlags.PreferSortAscending : ImGuiTableColumnFlags.DefaultSort | ImGuiTableColumnFlags.PreferSortDescending) : ImGuiTableColumnFlags.None;
             if (k == "who") Ui.SetupColumn("Character / FC", ImGuiTableColumnFlags.WidthFixed | flags, widths[0]);
             else if (k == "where") Ui.SetupColumn("Where", ImGuiTableColumnFlags.WidthFixed | flags, widths[2]);
-            else Ui.SetupColumn("Quantity", ImGuiTableColumnFlags.WidthStretch | flags);
+            else Ui.SetupColumn("Quantity", ImGuiTableColumnFlags.WidthFixed | flags, widths[3]);
         }
         Ui.HeadersRow();
         var specs = ImGui.TableGetSortSpecs();
@@ -454,7 +454,7 @@ public partial class MainWindow
     // Widths for Where is it?'s columns, worked out once per read (and again if the font size changes).
     private object? whereWidthsFor;
     private float whereWidthsFont;
-    private float[] whereWidths = new float[3];
+    private float[] whereWidths = new float[4];
 
     private float[] WhereWidths(object data, List<ItemPlaces> items)
     {
@@ -462,12 +462,13 @@ public partial class MainWindow
         if (ReferenceEquals(whereWidthsFor, data) && whereWidthsFont == font) return whereWidths;
         float Width(string text) => ImGui.CalcTextSize(text).X;
         // The titles as drawn (in capitals), so a short column's title isn't cut off.
-        var w = new[] { Width("CHARACTER / FC"), Width("WORLD"), Width("WHERE") };
+        var w = new[] { Width("CHARACTER / FC"), Width("WORLD"), Width("WHERE"), Width("QUANTITY") };
         foreach (var p in items.SelectMany(i => i.Places))
         {
             w[0] = Math.Max(w[0], Math.Max(Width($"{WhoText(p)} {p.World}"), Width(p.Account.Length > 0 ? p.Account : "Ungrouped")));
             w[1] = Math.Max(w[1], Width(p.World));
             w[2] = Math.Max(w[2], Width(p.Where));
+            w[3] = Math.Max(w[3], Width(p.Quantity.ToString("N0", CultureInfo.CurrentCulture)) + TableCells.RightGap);
         }
         // A little room between the text and the next column.
         var pad = ImGui.GetStyle().CellPadding.X * 2 + ImGui.GetStyle().ItemSpacing.X;

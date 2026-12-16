@@ -639,10 +639,14 @@ public partial class MainWindow
     private static void RightRuns(params (string Text, Vector4? Color)[] runs)
     {
         if (TableCapture.Current != null) { Ui.Text(string.Concat(runs.Select(r => r.Text))); return; }
+        var gap = TableCells.RightGap;
         var width = runs.Sum(r => ImGui.CalcTextSize(r.Text).X);
-        var free = ImGui.GetContentRegionAvail().X - width;
+        var free = ImGui.GetContentRegionAvail().X - gap - width;
         if (free > 0) ImGui.SetCursorPosX(ImGui.GetCursorPosX() + free);
+        ImGui.BeginGroup();
         Runs(runs);
+        TableCells.KeepGap(gap);
+        ImGui.EndGroup();
     }
 
     // A stat: one the goals ask for in full with what it has to spare (green; amber at exactly 0), the rest greyed. On

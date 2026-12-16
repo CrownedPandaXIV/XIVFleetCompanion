@@ -582,17 +582,36 @@ public static class TableCells
     /// <summary>The main window's gil cell (gold, millions shortened), for cells drawn outside it.</summary>
     public static Action<long?>? Gil;
 
-    /// <summary>Text pushed to the right of its cell, so numbers line up (color: null for the usual).</summary>
+    /// <summary>The room a right-aligned value keeps before its column's right edge (about a character), so it doesn't
+    /// run into the next column's text when that starts at its left edge.</summary>
+    public static float RightGap => ImGui.GetFontSize() * 0.6f;
+
+    /// <summary>Text pushed to the right of its cell, short of the edge by RightGap, so numbers line up (color: null for
+    /// the usual).</summary>
     public static void Right(string text, Vector4? color = null)
     {
+        if (TableCapture.Current != null) { Ui.Text(text); return; }
+        var gap = RightGap;
         var width = ImGui.CalcTextSize(text).X;
-        var room = ImGui.GetContentRegionAvail().X;
+        var room = ImGui.GetContentRegionAvail().X - gap;
         if (room > width) ImGui.SetCursorPosX(ImGui.GetCursorPosX() + room - width);
+        // One item with its gap, so a hover asked for after it is the value's.
+        ImGui.BeginGroup();
         if (color is Vector4 c)
         {
             using (ImRaii.PushColor(ImGuiCol.Text, c)) Ui.Text(text);
         }
         else Ui.Text(text);
+        KeepGap(gap);
+        ImGui.EndGroup();
+    }
+
+    /// <summary>After a right-aligned value: the gap kept as part of the cell, so a column fitted to its contents (a
+    /// double-click on its edge) leaves it. Inside a group with the value, so a hover after it is the value's.</summary>
+    public static void KeepGap(float gap)
+    {
+        ImGui.SameLine(0, 0);
+        ImGui.Dummy(new Vector2(gap, 1));
     }
 
     /// <summary>A thin bar, filled to fraction (0 to 1), centred on the line, in the look's accent on a frame-coloured

@@ -3,6 +3,15 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.31 - 2026-12-16
+
+### Fixed
+- **Numbers no longer run into the next column:** every right-aligned value in a table keeps about a character's room
+  before its column's edge, so a number followed by a column of text ("1 Armoury chest") reads apart. A column fitted
+  to its contents (double-click its edge) keeps the room.
+- **Inventory, Where Is It?:** Quantity is a column of its own width, fitted to its contents and dragged wider or
+  narrower as any other, with the empty space after it, instead of stretching to the window's right edge.
+
 ## 2.7.30 - 2026-12-16
 
 ### Fixed
