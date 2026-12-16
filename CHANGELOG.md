@@ -3,6 +3,14 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.30 - 2026-12-16
+
+### Fixed
+- **Inventory, Where Is It?:** every item's rows share the same columns: the items are one table, each item's name and
+  count a heading row in it, so a column dragged wider or narrower (or a sort) applies to all of them, and widths
+  remembered from earlier versions no longer leave some items' columns narrower than others'. The column titles stay
+  at the top while it scrolls; "The first 50 items that match" shows above the table.
+
 ## 2.7.29 - 2026-12-15
 
 ### Changed

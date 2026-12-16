@@ -372,8 +372,14 @@ public sealed class FleetTable<T>
     private static void DrawHeading(string heading, float tableRight)
     {
         var split = heading.IndexOf(" · ", StringComparison.Ordinal);
-        var name = split < 0 ? heading : heading[..split];
-        var rest = split < 0 ? "" : heading[split..];
+        DrawHeading(split < 0 ? heading : heading[..split], split < 0 ? "" : heading[split..], tableRight);
+    }
+
+    /// <summary>A heading row's text, in a row as tall as a frame plus the cell padding: name in the heading font and
+    /// colour, rest dim after it on its baseline, a line across the top; drawn over the row, so no column widens to it.</summary>
+    internal static void DrawHeading(string name, string rest, float tableRight)
+    {
+        var heading = name + rest;
         var style = ImGui.GetStyle();
         var at = ImGui.GetCursorScreenPos();
         var right = Math.Min(tableRight, ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X);

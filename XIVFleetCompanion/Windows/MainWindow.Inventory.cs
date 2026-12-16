@@ -385,30 +385,40 @@ public partial class MainWindow
         }, stacks, plugin.Configuration.HideEquippedGear, ImGui.GetFontSize());
         var shown = WhereColumns.Shown().Select(c => c.Key).ToList();
         whereExport = items;
-        if (items.Count == 0) Ui.Text("Only equipped gear matches.");
+        if (items.Count == 0) { Ui.Text("Only equipped gear matches."); return; }
+        // Above the table (which fills the space left and scrolls), so it stays in view.
+        if (more) Colored(Dim, $"The first {WhereIsItLimit} items that match; type more of the name to narrow it down.");
+        // One table for every item, each item a heading row in it, so every row shares the same columns (their widths
+        // and a sort), with the column titles kept at the top while it scrolls.
+        var tableRight = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+        using var table = Ui.Table($"##whereTable|{string.Join(",", shown)}", shown.Count, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.Sortable | ImGuiTableFlags.SortTristate | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Resizable | ImGuiTableFlags.ScrollY);
+        if (!table) return;
+        Ui.ScrollFreeze(0, 1);
+        // Widths from the widest text in all the items.
+        foreach (var k in shown)
+        {
+            var flags = whereSort is { } ws && ws.Key == k ? (ws.Ascending ? ImGuiTableColumnFlags.DefaultSort | ImGuiTableColumnFlags.PreferSortAscending : ImGuiTableColumnFlags.DefaultSort | ImGuiTableColumnFlags.PreferSortDescending) : ImGuiTableColumnFlags.None;
+            if (k == "who") Ui.SetupColumn("Character / FC", ImGuiTableColumnFlags.WidthFixed | flags, widths[0]);
+            else if (k == "where") Ui.SetupColumn("Where", ImGuiTableColumnFlags.WidthFixed | flags, widths[2]);
+            else Ui.SetupColumn("Quantity", ImGuiTableColumnFlags.WidthStretch | flags);
+        }
+        Ui.HeadersRow();
+        var specs = ImGui.TableGetSortSpecs();
+        if (specs.SpecsDirty)
+        {
+            whereSort = specs.SpecsCount > 0 && specs.Specs.ColumnIndex < shown.Count && specs.Specs.SortDirection != ImGuiSortDirection.None
+                ? (shown[specs.Specs.ColumnIndex], specs.Specs.SortDirection != ImGuiSortDirection.Descending) : null;
+            specs.SpecsDirty = false;
+        }
+        var headingHeight = ImGui.GetFrameHeight() + 2 * ImGui.GetStyle().CellPadding.Y;
         foreach (var item in items)
         {
             // "Cobalt Ingot  1,234 in 5 places": the name as a heading and the count dim after it, as the app's.
-            HeadingWithNote(item.Name, $"{item.Total:N0} in {item.Places.Count} place{(item.Places.Count == 1 ? "" : "s")}");
+            Ui.NextRow(headingHeight);
+            Ui.SetColumnIndex(0);
+            Ui.SetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetColorU32(ImGuiCol.WindowBg));
+            FleetTable<ItemPlace>.DrawHeading(item.Name, $"  {item.Total:N0} in {item.Places.Count} place{(item.Places.Count == 1 ? "" : "s")}", tableRight);
             var groups = whereByAccount ? FleetOrder.ByAccount(item.Places, p => p.Account) : new List<(string, List<ItemPlace>)> { ("", item.Places) };
-            using var table = Ui.Table($"##whereTable{item.ItemId}|{string.Join(",", shown)}", shown.Count, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.Sortable | ImGuiTableFlags.SortTristate | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Resizable);
-            if (!table) continue;
-            // The same widths in every item's table (from the widest text in all of them), so the columns line up.
-            foreach (var k in shown)
-            {
-                var flags = whereSort is { } ws && ws.Key == k ? (ws.Ascending ? ImGuiTableColumnFlags.DefaultSort | ImGuiTableColumnFlags.PreferSortAscending : ImGuiTableColumnFlags.DefaultSort | ImGuiTableColumnFlags.PreferSortDescending) : ImGuiTableColumnFlags.None;
-                if (k == "who") Ui.SetupColumn("Character / FC", ImGuiTableColumnFlags.WidthFixed | flags, widths[0]);
-                else if (k == "where") Ui.SetupColumn("Where", ImGuiTableColumnFlags.WidthFixed | flags, widths[2]);
-                else Ui.SetupColumn("Quantity", ImGuiTableColumnFlags.WidthStretch | flags);
-            }
-            Ui.HeadersRow();
-            var specs = ImGui.TableGetSortSpecs();
-            if (specs.SpecsDirty)
-            {
-                whereSort = specs.SpecsCount > 0 && specs.Specs.ColumnIndex < shown.Count && specs.Specs.SortDirection != ImGuiSortDirection.None
-                    ? (shown[specs.Specs.ColumnIndex], specs.Specs.SortDirection != ImGuiSortDirection.Descending) : null;
-                specs.SpecsDirty = false;
-            }
             foreach (var (label, unsorted) in groups)
             {
                 if (whereByAccount)
@@ -437,7 +447,6 @@ public partial class MainWindow
                 }
             }
         }
-        if (more) Colored(Dim, $"The first {WhereIsItLimit} items that match; type more of the name to narrow it down.");
     }
 
     private static string WhoText(ItemPlace p) => p.Kind == "fc" ? $"{p.Who} (FC)" : p.Who;
