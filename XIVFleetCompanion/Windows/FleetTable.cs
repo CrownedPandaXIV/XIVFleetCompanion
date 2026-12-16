@@ -107,6 +107,10 @@ public sealed class FleetTable<T>
         return this;
     }
 
+    /// <summary>A narrow first cell on each row, before the columns and not one of them (the Roster's drag handle and ×,
+    /// as the app's row tools): not in Columns, never sorted, not exported. Null: none.</summary>
+    public Action<T>? RowTools { get; set; }
+
     /// <summary>Whether a column sorts the table (as of the last frame drawn).</summary>
     public bool Sorted => sorted;
 
@@ -136,7 +140,7 @@ public sealed class FleetTable<T>
     /// <summary>While a row is drawn: whether it belongs with the row above (the same run key, the table not sorted).</summary>
     public bool SameAsAbove { get; private set; }
 
-    private bool GroupByAccount
+    public bool GroupByAccount
     {
         get => account != null && (!config.TableGroupByAccount.TryGetValue(id, out var on) || on);
         set { config.TableGroupByAccount[id] = value; config.Save(); }
@@ -146,12 +150,28 @@ public sealed class FleetTable<T>
     public List<FleetColumn<T>> Shown()
     {
         var list = new List<FleetColumn<T>>();
-        if (config.TableColumns.TryGetValue(id, out var keys))
+        // The choice shared with the app and the other PCs (by column label), else the one saved here.
+        List<string>? keys = null;
+        HashSet<string>? known = null;
+        var (shared, choice) = SharedColumns.Get(SharedName);
+        if (shared)
+        {
+            if (choice != null)
+            {
+                keys = choice.Shown.Select(l => columns.FirstOrDefault(c => SharedId(c) == l)?.Key).OfType<string>().ToList();
+                known = new HashSet<string>(columns.Where(c => choice.Known.Contains(SharedId(c))).Select(c => c.Key));
+            }
+        }
+        else if (config.TableColumns.TryGetValue(id, out var mine))
+        {
+            keys = mine;
+            known = config.TableColumnsKnown.TryGetValue(id, out var k2) ? new HashSet<string>(k2) : null;
+        }
+        if (keys != null)
         {
             list.AddRange(keys.Select(k => columns.FirstOrDefault(c => c.Key == k)).OfType<FleetColumn<T>>().Distinct());
             // A column added since the columns were chosen shows (where it sits by default), unless it's one that's
             // hidden to begin with; one hidden on purpose stays hidden.
-            var known = config.TableColumnsKnown.TryGetValue(id, out var k2) ? new HashSet<string>(k2) : null;
             for (var i = 0; i < columns.Count; i++)
             {
                 var c = columns[i];
@@ -171,7 +191,20 @@ public sealed class FleetTable<T>
         config.TableColumns[id] = shown.Select(c => c.Key).ToList();
         config.TableColumnsKnown[id] = columns.Select(c => c.Key).ToList();
         config.Save();
+        // For the app and the other PCs too: by label, with the table's own columns as the ones it knows.
+        SharedColumns.Choose(SharedName, shown.Select(SharedId).ToList(), columns.Select(SharedId).ToList(),
+            columns.Where(c => !extraGroups.ContainsKey(c.Key)).Select(SharedId).ToList());
     }
+
+    // How a column is named in the shared choice: a table's own column by its label (the app's keys differ, its labels
+    // match), an added one from the master list by its key (the same in the app; its label can be one of the table's
+    // own, as the character's Gil on the Retainers).
+    private string SharedId(FleetColumn<T> c) => extraGroups.ContainsKey(c.Key) ? c.Key : c.Label;
+
+    // The name this table's columns are shared under (the app's table name).
+    private string SharedName => ColumnChoices.SharedName(id);
+    // Whether the columns have been chosen (here, in the app or on another PC), so Reset columns has something to undo.
+    private bool HasChoice => SharedColumns.Get(SharedName) is (true, not null) || config.TableColumns.ContainsKey(id);
 
     /// <summary>The table's buttons, on the current line: Group by account (while not sorted) or Reset Sorting (while
     /// sorted), then Columns.</summary>
@@ -297,12 +330,13 @@ public sealed class FleetTable<T>
             ImGui.PopTextWrapPos();
         }
         ImGui.Spacing();
-        using (ImRaii.Disabled(!config.TableColumns.ContainsKey(id)))
+        using (ImRaii.Disabled(!HasChoice))
         {
             if (ImGui.Button("Reset columns"))
             {
                 config.TableColumns.Remove(id);
                 config.Save();
+                SharedColumns.Choose(SharedName, null, columns.Select(SharedId).ToList(), new List<string>());
             }
         }
         if (changed != null) Save(changed);
@@ -333,6 +367,52 @@ public sealed class FleetTable<T>
     // One line of the table: a row, or an account's heading.
     private readonly record struct Line(T Row, string? Heading, Vector4? Note = null);
 
+    // An account's heading over its row: the name (before the first " · ") in the heading font and colour, the rest dim
+    // on the same baseline, a line across the top of the row; cut at the table's right edge (all of it on hover).
+    private static void DrawHeading(string heading, float tableRight)
+    {
+        var split = heading.IndexOf(" · ", StringComparison.Ordinal);
+        DrawHeading(split < 0 ? heading : heading[..split], split < 0 ? "" : heading[split..], tableRight);
+    }
+
+    /// <summary>A heading row's text, in a row as tall as a frame plus the cell padding: name in the heading font and
+    /// colour, rest dim after it on its baseline, a line across the top; drawn over the row, so no column widens to it.</summary>
+    internal static void DrawHeading(string name, string rest, float tableRight)
+    {
+        var heading = name + rest;
+        var style = ImGui.GetStyle();
+        var at = ImGui.GetCursorScreenPos();
+        var right = Math.Min(tableRight, ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X);
+        var rowTop = at.Y - style.CellPadding.Y;
+        var rowBottom = rowTop + ImGui.GetFrameHeight() + 2 * style.CellPadding.Y;
+        var draw = ImGui.GetWindowDrawList();
+        var left = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMin().X - ImGui.GetScrollX();
+        // Across the row (past the first cell's edge), but never above or below the rows in view: under the column
+        // headers when scrolled, it would be drawn over what's above the table.
+        var (clipTop, clipBottom) = (Math.Max(rowTop, draw.GetClipRectMin().Y), Math.Min(rowBottom, draw.GetClipRectMax().Y));
+        if (clipBottom <= clipTop) { ImGui.Dummy(new Vector2(1, ImGui.GetTextLineHeight())); return; }
+        draw.PushClipRect(new Vector2(Math.Max(left, at.X - style.CellPadding.X), clipTop), new Vector2(right, clipBottom), false);
+        draw.AddLine(new Vector2(at.X - style.CellPadding.X, rowTop), new Vector2(right, rowTop), ImGui.GetColorU32(ImGuiCol.Border), 1f);
+        var restSize = ImGui.CalcTextSize(rest);
+        float nameWidth, nameHeight;
+        using (Plugin.HeadingFont?.Push())
+        {
+            var nameSize = ImGui.CalcTextSize(name);
+            nameWidth = nameSize.X;
+            nameHeight = nameSize.Y;
+            // Centred in the row.
+            var nameTop = rowTop + Math.Max(0, (rowBottom - rowTop - nameHeight) / 2);
+            draw.AddText(new Vector2(at.X, nameTop), ImGui.GetColorU32(MainWindow.HeadingColorOrText), name);
+            at.Y = nameTop;
+        }
+        if (rest.Length > 0)
+            draw.AddText(new Vector2(at.X + nameWidth, at.Y + nameHeight - restSize.Y - 1), ImGui.GetColorU32(Ui.SoftColor), rest);
+        draw.PopClipRect();
+        if (at.X + nameWidth + restSize.X > right && ImGui.IsMouseHoveringRect(new Vector2(at.X, clipTop), new Vector2(right, clipBottom)))
+            ImGui.SetTooltip(heading);
+        ImGui.Dummy(new Vector2(1, ImGui.GetTextLineHeight()));
+    }
+
     /// <summary>Draws the table: rows in its own order, sorted by a clicked column or grouped by account. fitRows: only as
     /// tall as its rows, for a page with several tables one under another (the page scrolls instead); otherwise it fills
     /// the space left and scrolls itself.</summary>
@@ -352,14 +432,16 @@ public sealed class FleetTable<T>
         using var padding = ImRaii.PushStyle(ImGuiStyleVar.CellPadding, new Vector2(ImGui.GetStyle().CellPadding.X + 2, ImGui.GetStyle().CellPadding.Y + 2) );
         // The table's right edge (it takes the width left), for the note lines drawn across a row.
         var tableRight = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
-        using var table = Ui.Table($"##{id}|{string.Join(",", shown.Select(c => c.Key))}|w", shown.Count,
+        var lead = RowTools != null ? 1 : 0;
+        using var table = Ui.Table($"##{id}|{string.Join(",", shown.Select(c => c.Key))}|w2{(lead > 0 ? "|t" : "")}", shown.Count + lead,
             fitRows ? Flags & ~(ImGuiTableFlags.ScrollX | ImGuiTableFlags.ScrollY) : Flags);
         if (!table) return;
-        if (!fitRows) Ui.ScrollFreeze(1, 1);
+        if (!fitRows) Ui.ScrollFreeze(1 + lead, 1);
+        if (lead > 0) Ui.SetupColumn("##rowTools", ImGuiTableColumnFlags.NoSort | ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize | ImGuiTableColumnFlags.NoReorder | ImGuiTableColumnFlags.NoHide);
         foreach (var c in shown) Ui.SetupColumn(c.Label, c.SortKey == null ? ImGuiTableColumnFlags.NoSort : ImGuiTableColumnFlags.None);
         if (resetSort)
         {
-            for (var i = 0; i < shown.Count; i++) ImGuiP.TableSetColumnSortDirection(i, ImGuiSortDirection.None, false);
+            for (var i = 0; i < shown.Count; i++) ImGuiP.TableSetColumnSortDirection(i + lead, ImGuiSortDirection.None, false);
             resetSort = false;
         }
         Ui.HeadersRow();
@@ -367,9 +449,9 @@ public sealed class FleetTable<T>
         FleetColumn<T>? by = null;
         var ascending = true;
         var specs = ImGui.TableGetSortSpecs();
-        if (specs.SpecsCount > 0 && specs.Specs.ColumnIndex < shown.Count && specs.Specs.SortDirection != ImGuiSortDirection.None)
+        if (specs.SpecsCount > 0 && specs.Specs.ColumnIndex - lead is var sortAt && sortAt >= 0 && sortAt < shown.Count && specs.Specs.SortDirection != ImGuiSortDirection.None)
         {
-            by = shown[specs.Specs.ColumnIndex];
+            by = shown[sortAt];
             ascending = specs.Specs.SortDirection != ImGuiSortDirection.Descending;
         }
         sorted = by?.SortKey != null;
@@ -446,25 +528,36 @@ public sealed class FleetTable<T>
                     var right = Math.Min(tableRight, ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X);
                     var bottom = at.Y + ImGui.GetTextLineHeight();
                     // Not within the current clip (the first cell's): the line would be cut at the first column again.
-                    draw.PushClipRect(new Vector2(at.X, at.Y), new Vector2(right, bottom), false);
+                    // Nor above or below the rows in view (scrolled under the column headers).
+                    var (noteTop, noteBottom) = (Math.Max(at.Y, draw.GetClipRectMin().Y), Math.Min(bottom, draw.GetClipRectMax().Y));
+                    if (noteBottom <= noteTop) { ImGui.Dummy(new Vector2(1, ImGui.GetTextLineHeight())); continue; }
+                    draw.PushClipRect(new Vector2(at.X, noteTop), new Vector2(right, noteBottom), false);
                     draw.AddText(at, ImGui.GetColorU32(noteColor), line.Heading);
                     draw.PopClipRect();
-                    if (at.X + ImGui.CalcTextSize(line.Heading).X > right && ImGui.IsMouseHoveringRect(at, new Vector2(right, bottom)))
+                    if (at.X + ImGui.CalcTextSize(line.Heading).X > right && ImGui.IsMouseHoveringRect(new Vector2(at.X, noteTop), new Vector2(right, noteBottom)))
                         ImGui.SetTooltip(line.Heading);
                     ImGui.Dummy(new Vector2(1, ImGui.GetTextLineHeight()));
                     continue;
                 }
                 if (line.Heading != null)
                 {
-                    // A band in the look's accent across the whole row.
+                    // An account's heading, as the app's: its name large in the heading colour, then the rest ("· 40
+                    // characters · synced by ...") dim, with a line above it across the table. Drawn over the row rather
+                    // than as the first cell's text, so it doesn't widen the first column to its own length.
                     Ui.SetColumnIndex(0);
-                    Ui.SetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetColorU32(ImGuiCol.Header));
-                    using (ImRaii.PushColor(ImGuiCol.Text, ImGui.GetColorU32(ImGuiCol.CheckMark)))
-                        Ui.Text(line.Heading);
+                    if (TableCapture.Current != null) { Ui.Text(line.Heading); continue; }
+                    // No row shading under it, as the app's heading.
+                    Ui.SetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetColorU32(ImGuiCol.WindowBg));
+                    DrawHeading(line.Heading, tableRight);
                     continue;
                 }
                 using var rowId = ImRaii.PushId(i);
                 SameAsAbove = runKey != null && !sorted && i > 0 && lines[i - 1].Heading == null && runKey(lines[i - 1].Row) == runKey(line.Row);
+                if (RowTools != null)
+                {
+                    Ui.NextColumn();
+                    RowTools(line.Row);
+                }
                 foreach (var c in shown)
                 {
                     Ui.NextColumn();
@@ -475,6 +568,11 @@ public sealed class FleetTable<T>
         }
         clipper.Destroy();
         SameAsAbove = false;
+        // A right-click on the table opens its Export menu (Copy table, Export to CSV), as the app's.
+        if (TableCapture.Current == null && ImGui.IsMouseClicked(ImGuiMouseButton.Right)
+            && Enumerable.Range(0, ImGui.TableGetColumnCount()).Any(c => (ImGui.TableGetColumnFlags(c) & ImGuiTableColumnFlags.IsHovered) != 0)
+            && !ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopupId))
+            TableExportUi.RightClicked(id);
     }
 }
 
@@ -484,17 +582,36 @@ public static class TableCells
     /// <summary>The main window's gil cell (gold, millions shortened), for cells drawn outside it.</summary>
     public static Action<long?>? Gil;
 
-    /// <summary>Text pushed to the right of its cell, so numbers line up (color: null for the usual).</summary>
+    /// <summary>The room a right-aligned value keeps before its column's right edge (about a character), so it doesn't
+    /// run into the next column's text when that starts at its left edge.</summary>
+    public static float RightGap => ImGui.GetFontSize() * 0.6f;
+
+    /// <summary>Text pushed to the right of its cell, short of the edge by RightGap, so numbers line up (color: null for
+    /// the usual).</summary>
     public static void Right(string text, Vector4? color = null)
     {
+        if (TableCapture.Current != null) { Ui.Text(text); return; }
+        var gap = RightGap;
         var width = ImGui.CalcTextSize(text).X;
-        var room = ImGui.GetContentRegionAvail().X;
+        var room = ImGui.GetContentRegionAvail().X - gap;
         if (room > width) ImGui.SetCursorPosX(ImGui.GetCursorPosX() + room - width);
+        // One item with its gap, so a hover asked for after it is the value's.
+        ImGui.BeginGroup();
         if (color is Vector4 c)
         {
             using (ImRaii.PushColor(ImGuiCol.Text, c)) Ui.Text(text);
         }
         else Ui.Text(text);
+        KeepGap(gap);
+        ImGui.EndGroup();
+    }
+
+    /// <summary>After a right-aligned value: the gap kept as part of the cell, so a column fitted to its contents (a
+    /// double-click on its edge) leaves it. Inside a group with the value, so a hover after it is the value's.</summary>
+    public static void KeepGap(float gap)
+    {
+        ImGui.SameLine(0, 0);
+        ImGui.Dummy(new Vector2(gap, 1));
     }
 
     /// <summary>A thin bar, filled to fraction (0 to 1), centred on the line, in the look's accent on a frame-coloured

@@ -324,12 +324,13 @@ internal static partial class Program
     // retainers and how many characters are on each world.
     private static async Task ShoppingReadFromTheDatabase(NpgsqlConnection conn)
     {
-        await Exec(conn, @"DROP TABLE IF EXISTS fleet_shopping_held_view, fleet_shopping_progress_view, fleet_market_settings_view, fleet_retainers_view, fleet_parts_characters_view;
+        await Exec(conn, @"DROP TABLE IF EXISTS fleet_shopping_held_view, fleet_shopping_progress_view, fleet_shopping_choices_view, fleet_market_settings_view, fleet_retainers_view, fleet_parts_characters_view;
             CREATE TABLE fleet_shopping_held_view (item_id int, who text, place text, qty bigint);
             INSERT INTO fleet_shopping_held_view VALUES (31001, 'Char1 (Maduin)', 'Bags', 20), (31001, 'Company 7', 'FC chest', 999), (2, 'Char1 (Maduin)', 'Crystals', 5);
             CREATE TABLE fleet_shopping_progress_view (progress text);
             INSERT INTO fleet_shopping_progress_view VALUES ('{""24348"":{""made"":1,""outOf"":2}}');
             CREATE TABLE fleet_market_settings_view (stale_days int, live_prices boolean);
+            CREATE TABLE fleet_shopping_choices_view (choice text, value text);
             INSERT INTO fleet_market_settings_view VALUES (7, false);
             CREATE TABLE fleet_retainers_view (retainer_name text, world text);
             INSERT INTO fleet_retainers_view VALUES ('Amy', 'Maduin'), ('', 'Golem');
@@ -337,14 +338,16 @@ internal static partial class Program
             INSERT INTO fleet_parts_characters_view VALUES ('Maduin'), ('Maduin'), ('Golem'), (NULL), ('');");
         var off = await FleetReader.ReadShopping(conn);
         Check(off.Held.Count == 3 && off.Held[0] == new HeldRow(2, "Char1 (Maduin)", "Crystals", 5) && off.Held.Sum(h => h.Qty) == 1024
-              && off.Progress == "{\"24348\":{\"made\":1,\"outOf\":2}}" && !off.LivePrices && off.Exclude.Count == 0 && off.Worlds.Count == 0,
-            "shopping: reads what's held where and the ticks; with Live Market Prices off, not the retainers or worlds");
-        await Exec(conn, "UPDATE fleet_market_settings_view SET live_prices = true; DELETE FROM fleet_shopping_progress_view");
+              && off.Progress == "{\"24348\":{\"made\":1,\"outOf\":2}}" && !off.LivePrices && off.Exclude.Count == 0 && off.Worlds.Count == 0 && off.Choices == null,
+            "shopping: reads what's held where and the ticks; with Live Market Prices off, not the retainers or worlds; no choices set yet");
+        await Exec(conn, @"UPDATE fleet_market_settings_view SET live_prices = true; DELETE FROM fleet_shopping_progress_view;
+            INSERT INTO fleet_shopping_choices_view VALUES ('shopping_buy_from_vendors', 'true'), ('shopping_show_held', 'false'), ('shopping_price_scope', 'world:Maduin')");
         var on = await FleetReader.ReadShopping(conn);
         Check(on.LivePrices && on.Progress == null && on.Exclude.SetEquals(new[] { Universalis.RetainerKey("Amy", "Maduin") })
               && on.Worlds.OrderBy(w => w.World).SequenceEqual(new[] { ("Golem", 1), ("Maduin", 2) }),
             "shopping: with Live Market Prices on, the fleet's own retainers (not unnamed ones) and the characters on each world");
-        await Exec(conn, "DROP TABLE fleet_shopping_held_view, fleet_shopping_progress_view, fleet_market_settings_view, fleet_retainers_view, fleet_parts_characters_view");
+        Check(on.Choices == new ShoppingChoices(true, false, "world:Maduin"), "shopping: the shared choices (Buy from vendors, Show held items, the price scope)");
+        await Exec(conn, "DROP TABLE fleet_shopping_held_view, fleet_shopping_progress_view, fleet_shopping_choices_view, fleet_market_settings_view, fleet_retainers_view, fleet_parts_characters_view");
     }
 
     // The Trends page: a made-up recorded history (in a schema of its own, with the app's tables) read with the plugin's
@@ -2838,6 +2841,36 @@ internal static partial class Program
             "info bar: Fleet alone when nothing needs you, else subs back, characters low (each once) and the rest: " + FleetReader.InfoBarText(4, alerts));
         Check(FleetReader.SubsBack(subs, 1700000001) == 1 && FleetReader.SubsBack(subs, 1699999999) == 0 && FleetReader.SubsBack(null, 1) == 0,
             "info bar: subs back counts only subs whose return time has passed (not those in port)");
+        // After an update, the entry this copy holds can be the old copy's, marked for removal (Dalamud keeps the mark
+        // to itself): taken again then, as when it has left the bar's list.
+        var mine = new StandInBarEntry();
+        var others = new object[] { new StandInBarEntry(), mine };
+        Check(InfoBarEntry.NotLive(mine, others) == null && InfoBarEntry.NotLive(mine, new object[] { new StandInBarEntry() }) == "it was no longer in the info bar"
+              && InfoBarEntry.NotLive(null, others) != null && InfoBarEntry.NotLive("an entry without the mark", new object[] { "an entry without the mark" }) == null,
+            "info bar: this copy's entry is live while it's in the bar's list");
+        mine.ShouldBeRemoved = true;
+        Check(InfoBarEntry.NotLive(mine, others) == "it was marked for removal (the copy before the update removing it)",
+            "info bar: an entry marked for removal (handed over from the copy before an update) is taken again");
+        // Column choices shared with the app (the same cases as its tests/column-choices.test.js).
+        static bool Same(List<string> a, params string[] b) => a.SequenceEqual(b);
+        var fresh = ColumnChoices.Merge(null, new[] { "Owner", "Gil", "Gil" }, new[] { "Owner", "Gil", "Status" }, new[] { "Owner", "Gil", "Status" });
+        Check(Same(fresh.Shown, "Owner", "Gil") && Same(fresh.Known, "Owner", "Gil", "Status"), "column choices: a new choice with nothing saved is kept as made");
+        var priced = new ColumnChoice(new() { "Item", "Market board", "Need", "Cheapest", "Held in" }, new() { "Item", "Need", "Held in", "Market board", "Cheapest" });
+        var plain = ColumnChoices.Merge(priced, new[] { "Need", "Item" }, new[] { "Item", "Need", "Held in" }, new[] { "Item", "Need", "Held in" });
+        Check(Same(plain.Shown, "Need", "Cheapest", "Item", "Market board") && Same(plain.Known, "Item", "Need", "Held in", "Market board", "Cheapest")
+              && Same(ColumnChoices.Merge(new ColumnChoice(new() { "A", "B", "X" }, new()), new[] { "A" }, new[] { "A", "B" }, new[] { "A", "B" }).Shown, "A", "X")
+              && Same(ColumnChoices.Merge(new ColumnChoice(new() { "X", "A", "B" }, new()), new[] { "B", "A" }, new[] { "A", "B" }, new[] { "A", "B" }).Shown, "X", "B", "A"),
+            "column choices: columns a table doesn't have stay after the column they followed: " + string.Join(", ", plain.Shown));
+        var written = ColumnChoices.Parse(ColumnChoices.Write(new ColumnChoice(new() { "Owner", "Gil" }, new() { "Owner" })));
+        Check(written != null && Same(written.Shown, "Owner", "Gil") && Same(written.Known, "Owner") && ColumnChoices.Parse("") == null
+              && ColumnChoices.Parse("not json") == null && ColumnChoices.Parse("{\"known\":[]}") == null
+              && ColumnChoices.Parse("{\"shown\":[\"A\",3],\"known\":\"x\"}") is { } odd && Same(odd.Shown, "A") && odd.Known.Count == 0,
+            "column choices: read and written as JSON; anything else reads as nothing");
+        Check(ColumnChoices.SharedName("retainers") == "retainers" && ColumnChoices.SharedName("fcs") == "fcDirectory"
+              && ColumnChoices.SharedName("marketUnsoldLive") == "marketListings" && ColumnChoices.SharedName("partsCraftAhead") == "partsSummary"
+              && ColumnChoices.SharedName("partsAhead") == "partsDetail" && ColumnChoices.SharedName("shoppingCraftPriced") == "shoppingCraft"
+              && ColumnChoices.SharedName("lootSubsLive") == "lootSubs" && ColumnChoices.SharedName("inventoryTotals") == "fleetInventory",
+            "column choices: shared under the app's table names");
         await Exec(conn, @"CREATE VIEW fleet_alerts_view AS SELECT * FROM (VALUES ('danger'::text, 'house'::text, 'Cute Kittehs!'::text, 'not entered'::text, 33))
             AS t(level, kind, subject, detail, weight)");
         var read = await FleetReader.ReadAlerts(conn);
@@ -4220,3 +4253,6 @@ internal static partial class Program
 }
 
 internal sealed record SortRow(string Name, int? Qty);
+
+// Stands in for Dalamud's info bar entry: its removal mark is internal there too.
+internal sealed class StandInBarEntry { internal bool ShouldBeRemoved { get; set; } }

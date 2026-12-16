@@ -82,7 +82,7 @@ public partial class MainWindow
     private void DrawSharedBackups()
     {
         if (plugin.Configuration.FleetStore != FleetStoreChoice.SharedDatabase) return;
-        if (!ImGui.CollapsingHeader("Backups of the shared database")) return;
+        Heading("Backups of the shared database");
         var b = plugin.Backups;
         backupDialog.Draw();
         if (!b.ToolsLooked) b.FindTools();
@@ -179,7 +179,7 @@ public partial class MainWindow
         ImGui.SameLine();
         var keep = d.Keep;
         ImGui.SetNextItemWidth(100 * scale);
-        if (Ui.InputInt("##backupKeep", ref keep, 1)) d = backupDraft = d with { Keep = keep };
+        if (Ui.InputInt("##backupKeep", ref keep)) d = backupDraft = d with { Keep = keep };
         ImGui.SameLine();
         Ui.Text("backups in each folder");
         FolderRow("PostgreSQL's tools folder", "backupBin", d.PgBin, v => backupDraft = (backupDraft ?? saved) with { PgBin = v }, "Choose PostgreSQL's \"bin\" folder", false);
@@ -237,7 +237,7 @@ public partial class MainWindow
         if (list.Count == 0) Colored(Dim, "No backups in that folder yet.");
         else
         {
-            using var table = Ui.Table("##sharedBackups", 3, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit);
+            using var table = Ui.Table("##sharedBackups", 3, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Resizable);
             if (table)
             {
                 foreach (var h in new[] { "Taken", "Size", "" }) Ui.SetupColumn(h);

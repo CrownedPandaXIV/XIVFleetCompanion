@@ -84,8 +84,7 @@ public partial class MainWindow
     private void DrawMarket()
     {
         reader.ReadIfDue();
-        RefreshButton();
-        FilterBox(ref marketFilter, "market");
+        FilterBox(ref marketFilter, "market", sameLine: false);
         ReadLine(reader.Market, FleetReader.MarketEvery);
         var m = reader.Market.Data;
         if (m == null) return;
@@ -102,14 +101,11 @@ public partial class MainWindow
                 ("Up for sale", new[] { T($"{Number(m.Listings.Count)} listing{(m.Listings.Count == 1 ? "" : "s")} · "), GilRun(m.Listings.Sum(l => l.Value)) },
                     new[] { T($"{Number(stale.Count)} up for {m.Settings.StaleDays}+ days ("), GilRun(stale.Sum(l => l.Value)), T(")") }));
         else SummaryCards("##marketCards", fleetCard);
-        ImGui.Separator();
 
         Heading("Gil per Account");
         MarketAccountsTable.DrawControls();
-        using (var child = Dalamud.Interface.Utility.Raii.ImRaii.Child("##marketAccounts", new Vector2(0, Math.Min(200 * ImGuiHelpers.GlobalScale, (m.Accounts.Count + 2) * ImGui.GetFrameHeightWithSpacing())), false))
-        {
-            if (child.Success) MarketAccountsTable.Draw(m.Accounts);
-        }
+        // At full length, as the app's.
+        MarketAccountsTable.Draw(m.Accounts, fitRows: true);
 
         var all = marketCache.Compared(m);
         if (marketRows is not { } kept || !ReferenceEquals(kept.For, all) || kept.Filter != marketFilter)
@@ -132,8 +128,7 @@ public partial class MainWindow
             {
                 undercutTable ??= new FleetTable<ComparedListing>("marketUndercut", plugin.Configuration, ListingColumns(rivals: true, cheaperBy: true));
                 undercutTable.DrawControls();
-                using var child = Dalamud.Interface.Utility.Raii.ImRaii.Child("##marketUndercut", new Vector2(0, Math.Min(260 * ImGuiHelpers.GlobalScale, (undercut.Count + 2) * ImGui.GetFrameHeightWithSpacing())), false);
-                if (child.Success) undercutTable.Draw(undercut);
+                undercutTable.Draw(undercut, fitRows: true);
             }
         }
 

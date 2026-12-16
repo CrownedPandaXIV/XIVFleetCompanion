@@ -37,6 +37,8 @@ public class Configuration : IPluginConfiguration
     public string? TrendsMetric { get; set; } = null;
     public string? TrendsRange { get; set; } = null;
     public Dictionary<string, bool> TrendCardsOpen { get; set; } = new();
+    /// <summary>The Trends table's height (unscaled), dragged at its bottom-right corner, as the app's.</summary>
+    public float TrendTableHeight { get; set; } = 420;
     // The Parts page's Look ahead (0, 3, 7 or 14 days), kept as the app keeps its own.
     public int PartsAheadDays { get; set; } = 0;
     public bool ShoppingBuyFromVendors { get; set; } = false;
@@ -48,6 +50,9 @@ public class Configuration : IPluginConfiguration
     // Plugin's start); a new one is asked first (the main window).
     public FleetStoreChoice FleetStore { get; set; } = FleetStoreChoice.NotChosen;
     public string FCTrackerConfigPath { get; set; } = "";
+
+    // The Settings tab last open (General, Database, Backups, Data, Setup Help), as the app remembers it.
+    public string SettingsPage { get; set; } = "General";
     public string AccountLabel { get; set; } = "";
     // The account label this setup's logins were last recorded under (null: none yet), so a changed label can
     // move them along (see Plugin.KeepOwnCharactersAsync).

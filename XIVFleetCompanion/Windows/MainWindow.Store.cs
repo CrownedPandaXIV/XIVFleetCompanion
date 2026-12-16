@@ -70,8 +70,8 @@ public partial class MainWindow
                 Ui.Wrapped("Your fleet lives in a database that several PCs and the XIV Fleet Companion app can all use.");
                 ImGui.Spacing();
                 using (ImRaii.PushColor(ImGuiCol.Text, Palette.Dim))
-                    Ui.Wrapped("For playing on more than one PC. One PC keeps the database: Settings → Database tools → Set up " +
-                                      "this PC installs and sets it up. The other PCs enter its details in Settings.");
+                    Ui.Wrapped("For playing on more than one PC. One PC keeps the database: Settings → Setup Help → Set up " +
+                                      "this PC installs and sets it up. The other PCs enter its details in Settings → Database.");
                 ImGui.Spacing();
                 if (ImGui.Button("Use a shared database"))
                 {
@@ -133,15 +133,19 @@ public partial class MainWindow
         }
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Checks the fleet file isn't damaged (this also runs once a week by itself). Games carry on meanwhile.");
+        ImGui.Spacing();
+        DrawFileBackups();
+    }
 
-        // Backups.
+    // The fleet file's backups (Status, and Settings → Backups as the app's Backups of the fleet file).
+    private void DrawFileBackups()
+    {
         if (DateTime.UtcNow - newestBackupAt > TimeSpan.FromSeconds(5))
         {
             newestBackupAt = DateTime.UtcNow;
             try { backupList = FileDatabase.Backups(FileDatabase.DefaultPath); }
             catch (IOException) { backupList = new List<FileInfo>(); }
         }
-        ImGui.Spacing();
         using (ImRaii.PushColor(ImGuiCol.Text, Palette.Dim))
             Ui.Wrapped(backupList.Count == 0
                 ? "Backups: none yet (one is made the first time the game reads or syncs each day)."
@@ -232,7 +236,7 @@ public partial class MainWindow
     private void DrawMoveFleet()
     {
         if (plugin.Configuration.FleetStore == FleetStoreChoice.NotChosen) return;
-        if (!ImGui.CollapsingHeader("Move your fleet")) return;
+        Heading("Move your fleet");
         var toShared = plugin.OnThisPc;
         if (toShared)
         {
@@ -241,7 +245,7 @@ public partial class MainWindow
                 Ui.Wrapped("1. Set up an empty database with the app (its Database Helper is enough). 2. Enter its details below and save them. " +
                                   "3. Move. Every table is copied and checked before anything switches; the file stays as it is, as a backup.");
             ImGui.Spacing();
-            settings.DrawDatabaseConnection();
+            settings.DrawDatabaseConnection(() => OpenSettingsPage(SettingsPage.SetupHelp));
         }
         else
         {

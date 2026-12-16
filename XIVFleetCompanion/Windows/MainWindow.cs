@@ -63,6 +63,10 @@ public partial class MainWindow : Window, IDisposable
         TableCells.Gil = GilCell;
         settings = new SettingsTab(plugin);
         reader = plugin.Fleet;
+        // Column choices are saved for the app and the other PCs too (SharedColumns, ColumnChoices).
+        var fleet = reader;
+        SharedColumns.Save = (table, shown, labels, known) =>
+            fleet.SaveColumnsSoon(table, conn => FleetEdits.SaveColumnChoice(conn, table, shown, labels, known));
     }
 
     public void Dispose() => settings.Dispose();
@@ -77,7 +81,12 @@ public partial class MainWindow : Window, IDisposable
 
     private void Show(Tab tab)
     {
-        if (tab == Tab.Settings && shown != Tab.Settings) settings.OnShown();
+        if (tab == Tab.Settings && shown != Tab.Settings)
+        {
+            settings.OnShown();
+            // Not connected yet: Settings opens at the Database tab, where the details go.
+            if (settings.ConnectFirst && settingsPageWanted == null) settingsPageWanted = SettingsPage.Database;
+        }
         shown = tab;
     }
 
@@ -91,23 +100,31 @@ public partial class MainWindow : Window, IDisposable
     public override void PreDraw()
     {
         themeColors = Theme.Push(plugin.Configuration.Theme);
+        // A thin edge round boxes, buttons and checkboxes, as the app's: an empty checkbox stays visible on any row.
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
         // Headings and box titles in the look's colours (they're drawn by static helpers).
         var palette = Palette;
         headingColor = palette.Heading;
+        Ui.LinkColor = Theme.Link(plugin.Configuration.Theme);
+        Ui.SoftColor = Palette.Dim;
         softColor = palette.Dim;
     }
     private static Vector4? headingColor;
+    // The look's heading colour, or the text colour in a look without one (for the tables' account headings).
+    internal static Vector4 HeadingColorOrText => headingColor ?? ImGui.GetStyle().Colors[(int)ImGuiCol.Text];
     private static Vector4 softColor = new(0.62f, 0.64f, 0.68f, 1f);
     public override void PostDraw()
     {
         Theme.Pop(themeColors);
         themeColors = 0;
+        ImGui.PopStyleVar();
     }
 
     private StatusColors Palette => Theme.Status(plugin.Configuration.Theme, plugin.Configuration.ColourBlindStatus);
 
     public override void Draw()
     {
+        SharedColumns.FromDatabase = reader.ColumnChoicesRead.Data;
         var folded = plugin.Configuration.SidebarFolded;
         var width = (folded ? 46f : 210f) * ImGuiHelpers.GlobalScale;
         var sidebarBg = Theme.SidebarBg(plugin.Configuration.Theme);
@@ -127,6 +144,7 @@ public partial class MainWindow : Window, IDisposable
             DrawStoreChoice();
             return;
         }
+        DrawPageHeader();
         switch (shown)
         {
             case Tab.Summary: DrawSummary(); break;
@@ -152,24 +170,11 @@ public partial class MainWindow : Window, IDisposable
             case Tab.SpeedTest: plugin.SpeedTestPage.DrawPage(); break;
             case Tab.Status: DrawStatus(); break;
             case Tab.Settings:
-                settings.Draw(() =>
-                {
-                    DrawSharedSettings();
-                    ImGui.Spacing();
-                    DrawFightClubImport();
-                    ImGui.Spacing();
-                    DrawSubCalculatorData();
-                    ImGui.Spacing();
-                    DrawMoveFleet();
-                    ImGui.Spacing();
-                    DrawConnectionsInUse();
-                    ImGui.Spacing();
-                    DrawSharedBackups();
-                    ImGui.Spacing();
-                    DrawDatabaseTools();
-                });
+                DrawSettingsTabs();
                 break;
         }
+        DrawRemoveConfirm();
+        DrawTrendDetailBox();
     }
 
     // --- The sidebar: the submarine, the pages in groups with what needs attention beside them, and this PC's sync. ---
@@ -381,18 +386,21 @@ public partial class MainWindow : Window, IDisposable
             ImGui.SetTooltip(folded ? (hover != null ? $"{label}: {hover}" : label) : hover!);
     }
 
-    // The credits, on the Status page.
+    // The credits (Settings → General).
     private void DrawCredits()
     {
-        ImGui.Spacing();
-        ImGui.Separator();
         // As the app's Credits (Settings → General).
-        Ui.Text("Credits");
+        Heading("Credits");
         Ui.Wrapped("XIV Fleet Companion couldn't work without these plugins. A big thank you to the people who make them:");
-        foreach (var (name, by) in new[] { ("AutoRetainer", "kawaii, NightmareXIV and the Puni.sh team"), ("Allagan Tools", "Critical_Impact"),
-                                           ("FC Tracker", "erdelf"), ("Submarine Tracker", "Infi") })
-            ImGui.BulletText($"{name} by {by}");
-        Colored(Dim, $"XIV Fleet Companion v{Plugin.VersionText} by CrownedPandaXIV.");
+        foreach (var p in CompanionPlugins)
+            Ui.Bullet($"{p.Name} by {p.By}");
+        Colored(Dim, "How to install them:");
+        ImGui.SameLine(0, ImGui.CalcTextSize(" ").X);
+        if (Ui.LinkButton("Setup Help → The plugin##creditsHelp"))
+        {
+            setupHelpPage = "plugin";
+            OpenSettingsPage(SettingsPage.SetupHelp);
+        }
     }
 
     private void RefreshStatus()
@@ -501,7 +509,7 @@ public partial class MainWindow : Window, IDisposable
                 Ui.Bullet("Fleet data: not chosen yet (open the Summary to choose)");
             else
             {
-                Ui.Bullet(postgresConfigured ? "Database: set up" : "Database: not set up yet (open the settings)");
+                Ui.Bullet(postgresConfigured ? "Database: set up" : "Database: not set up yet (Settings → Database)");
             }
             Ui.Bullet(autoRetainerReady ? "AutoRetainer: running" : "AutoRetainer: not running");
             Ui.Bullet(allaganToolsReady ? "Allagan Tools: running" : "Allagan Tools: not running");
@@ -532,7 +540,6 @@ public partial class MainWindow : Window, IDisposable
             }
         }
 
-        DrawCredits();
     }
 
     // --- 2.0: the fleet, from the database's ready-made views (FleetReader) ---
@@ -555,13 +562,15 @@ public partial class MainWindow : Window, IDisposable
             Ui.Text(text);
     }
 
-    private static void Heading(string text)
+    internal static void Heading(string text)
     {
         ImGui.Spacing();
-        Tinted(headingColor, text);
-        ImGui.Separator();
+        ImGui.Spacing();
+        using (Plugin.HeadingFont?.Push())
+            Tinted(headingColor, text);
         TableExportUi.Heading = text;
     }
+
 
     // "Label: 1,234 gil" with the amount in gil's gold (plain in a look without one).
     private void GilLine(string label, double gil, string after = "")
@@ -592,27 +601,50 @@ public partial class MainWindow : Window, IDisposable
     private static void SummaryCards(string id, params (string Label, (string, Vector4?)[] Value, (string, Vector4?)[]? Note)[] cards)
     {
         ImGui.Spacing();
-        using (var table = ImRaii.Table(id, cards.Length, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.PadOuterX))
+        using (var table = ImRaii.Table(id, cards.Length, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.PadOuterX))
         {
             if (table)
                 foreach (var (label, value, note) in cards)
                 {
                     ImGui.TableNextColumn();
                     Colored(softColor, label);
-                    ImGui.SetWindowFontScale(1.35f);
-                    Runs(value);
-                    ImGui.SetWindowFontScale(1f);
+                    using (Plugin.FigureFont?.Push())
+                        Runs(value);
                     if (note != null) Runs(note.Select(r => (r.Item1, r.Item2 ?? (Vector4?)softColor)).ToArray());
                 }
         }
         ImGui.Spacing();
     }
+    // A field with its label above it in the soft colour, as the app's labelled fields; put SameLine between groups.
+    private static void LabelAbove(string label, System.Action field)
+    {
+        ImGui.BeginGroup();
+        // Drawn, with room kept for it, rather than as text: text placed beside a field drops a few pixels to line up with
+        // the field's text, which put every label (and its field) after the first a little lower than the first.
+        var size = ImGui.CalcTextSize(label);
+        ImGui.GetWindowDrawList().AddText(ImGui.GetCursorScreenPos(), ImGui.GetColorU32(softColor), label);
+        ImGui.Dummy(size);
+        field();
+        ImGui.EndGroup();
+    }
+
+    // A heading as Heading's, with a small dim note after it on the same line, sitting on the heading's baseline (the
+    // app's "<h2>Route <span class="count">2 of 5 sectors</span></h2>").
+    private void HeadingWithNote(string text, string note)
+    {
+        Heading(text);
+        if (note.Length == 0) return;
+        var bigHeight = ImGui.GetItemRectSize().Y;
+        ImGui.SameLine(0, 8 * ImGuiHelpers.GlobalScale);
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + Math.Max(0, bigHeight - ImGui.GetTextLineHeight() - 1 * ImGuiHelpers.GlobalScale));
+        Colored(Dim, note);
+    }
+
     // A heading made of pieces (a gil amount in gold).
     private static void HeadingRuns(params (string Text, Vector4? Color)[] runs)
     {
         ImGui.Spacing();
         Runs(runs.Select(r => (r.Text, r.Color ?? headingColor)).ToArray());
-        ImGui.Separator();
         // Named by its first piece, as the app's heading text before any span ("Loot per Voyage: 1,234 gil a day" -> "Loot per Voyage").
         TableExportUi.Heading = runs.Length > 0 ? runs[0].Text.Trim().TrimEnd(':').Trim() : "";
     }
@@ -631,11 +663,45 @@ public partial class MainWindow : Window, IDisposable
             Colored(Dim, $"Updated {FleetReader.Ago(read.At.Value, DateTime.Now)} (every {(every.TotalMinutes == 1 ? "minute" : every.TotalMinutes > 1 ? $"{every.TotalMinutes:0} minutes" : $"{every.TotalSeconds:0} seconds")}).");
     }
 
+    // Each page's header, as the app's: the page's name, and Refresh at the right (the Roster says how to reorder).
+    private void DrawPageHeader()
+    {
+        var title = shown switch
+        {
+            Tab.Settings => "Settings",
+            Tab.Check => "Check what I can see",
+            Tab.Status => "Status",
+            Tab.SpeedTest => "Speed Check",
+            _ => PageNames.TryGetValue(shown, out var name) ? name : "",
+        };
+        // The page's name in the larger heading font, as the app's page titles.
+        using (Plugin.HeadingFont?.Push())
+            Tinted(headingColor, title);
+        if (shown == Tab.Settings)
+        {
+            ImGui.SameLine(0, 12 * ImGuiHelpers.GlobalScale);
+            Colored(Dim, $"Version {Plugin.VersionText}");
+        }
+        else if (shown is not (Tab.Check or Tab.SpeedTest))
+        {
+            var label = reader.Busy ? "Loading..." : "Refresh";
+            var width = ImGui.CalcTextSize(label).X + ImGui.GetStyle().FramePadding.X * 2;
+            ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetWindowContentRegionMax().X - width));
+            RefreshButton();
+        }
+        if (shown == Tab.Roster) Colored(Dim, "Each character's latest data from the plugin. Drag rows to reorder.");
+        ImGui.Spacing();
+    }
+
     private void RefreshButton()
     {
         using (ImRaii.Disabled(reader.Busy))
         {
-            if (ImGui.Button(reader.Busy ? "Loading..." : "Refresh")) reader.ReadIfDue(everything: true);
+            if (ImGui.Button(reader.Busy ? "Loading..." : "Refresh"))
+            {
+                reader.ReadIfDue(everything: true);
+                reader.ForgetTrends(); // the charts too, as the app's one Refresh
+            }
         }
         Hover("Reload what is on screen from the database. The plugin sends new data on its own schedule.");
     }
@@ -667,9 +733,7 @@ public partial class MainWindow : Window, IDisposable
     {
         reader.ReadIfDue(withLists: true); // the Free Companies, characters and retainers for the tables below
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        RefreshButton();
         // When each part was read, on one line (each on hover), and anything that couldn't be read.
-        ImGui.SameLine();
         SummaryReadLine();
         SharedSyncWarning();
 
@@ -699,7 +763,7 @@ public partial class MainWindow : Window, IDisposable
 
         // Subs, Retainers and Supplies side by side: the main number large, the rest beneath it, then buttons to the pages.
         ImGui.Spacing();
-        using (var boxes = Ui.Table("##summaryBoxes", (subsOn ? 2 : 0) + (retainersOn ? 1 : 0), ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.PadOuterX))
+        using (var boxes = Ui.Table("##summaryBoxes", (subsOn ? 2 : 0) + (retainersOn ? 1 : 0), ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.PadOuterX))
         {
             if (boxes)
             {
@@ -776,7 +840,7 @@ public partial class MainWindow : Window, IDisposable
         new("sub", "Sub", r => Ui.Text(r.Sub.SubName), r => r.Sub.SubName),
         new("rank", "Rank", r =>
         {
-            if (r.Sub.IsNew) { Colored(Dim, "new"); Hover("A sub not built yet: its first build"); }
+            if (r.Sub.IsNew) { TableCells.Right("new", Dim); Hover("A sub not built yet: its first build"); }
             else RightNumber(r.Sub.Rank);
         }, r => r.Sub.IsNew ? 0 : r.Sub.Rank),
         // The class, then the slot ("Shark Hull"), and where it comes from, softer.
@@ -818,12 +882,16 @@ public partial class MainWindow : Window, IDisposable
         var supplies = !subsOn ? "" :
             (s is { RepairKitThreshold: > 0 } ? $"repair kits below {N(s.RepairKitThreshold)}" : "low repair kits: off") + ", " +
             (s is { CeruleumThreshold: > 0 } ? $"ceruleum below {N(s.CeruleumThreshold)}" : "low ceruleum: off") + ", ";
-        var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+        var text = $"Warnings: {supplies}FC house not entered for {s?.HouseWarnDays ?? 7} days.";
+        var button = ImGui.CalcTextSize("Change in Settings").X + ImGui.GetStyle().FramePadding.X * 2 + ImGui.GetStyle().ItemSpacing.X;
+        // The button after the sentence, as the app's, or under it when they don't fit on one line.
+        var oneLine = ImGui.CalcTextSize(text).X + button <= ImGui.GetContentRegionAvail().X;
         using (ImRaii.PushColor(ImGuiCol.Text, Dim))
-            Ui.Wrapped($"Warnings: {supplies}FC house not entered for {s?.HouseWarnDays ?? 7} days.");
-        // The button after the sentence, or under it when the line is full.
-        ImGui.SameLine();
-        if (ImGui.GetCursorScreenPos().X + ImGui.CalcTextSize("Change in Settings").X + ImGui.GetStyle().FramePadding.X * 2 > right) ImGui.NewLine();
+        {
+            if (oneLine) { ImGui.AlignTextToFramePadding(); Ui.Text(text); }
+            else Ui.Wrapped(text);
+        }
+        if (oneLine) ImGui.SameLine();
         if (ImGui.Button("Change in Settings##summaryWarnings")) Show(Tab.Settings);
     }
 
@@ -831,9 +899,8 @@ public partial class MainWindow : Window, IDisposable
     private static void BoxTitle(string title, string figure, Vector4? color)
     {
         Colored(softColor, title);
-        ImGui.SetWindowFontScale(1.35f);
-        Tinted(color, figure);
-        ImGui.SetWindowFontScale(1f);
+        using (Plugin.FigureFont?.Push())
+            Tinted(color, figure);
     }
 
     private void SummarySubsBox(int back, long now)
@@ -1097,7 +1164,7 @@ public partial class MainWindow : Window, IDisposable
         new("targetGilDay", "Target gil/day", sub => GilDayCell(RouteOf(sub.Cid, sub.SubName)?.TargetGilDay, NoTargetGil),
             sub => RouteOf(sub.Cid, sub.SubName)?.TargetGilDay ?? double.MinValue, sub => RouteOf(sub.Cid, sub.SubName)?.TargetGilDay == null),
         // Fight Club builds (once Craft?): follows Fight Club's builds from rank 85 (ticked) or its Sub Rules; changed here or in the app.
-        new("planner", "Voyage Planner", sub => { if (Ui.SmallButton($"Open in Voyage Planner##planner{sub.Cid}{sub.SubName}")) OpenInPlanner(sub.Cid, sub.SubName); Hover("Open this sub's build and route in Sub Calculator → Voyage Planner."); }, New: true),
+        new("planner", "Voyage Planner", sub => { if (Ui.LinkButton($"Open in Voyage Planner##planner{sub.Cid}{sub.SubName}")) OpenInPlanner(sub.Cid, sub.SubName); Hover("Open this sub's build and route in Sub Calculator → Voyage Planner."); }, New: true),
         new("craft", "Fight Club builds", sub => CraftCell(sub.Cid, sub.SubName), sub => CraftOf(sub.Cid, sub.SubName) ? 1 : 0, New: true),
     }, sub => sub.Account, "subs", runKey: sub => $"{sub.Character}@{sub.World}")
         .WithExtras(reader.Extras, ColumnCatalog.Subject.Character, r => r.Cid.ToString(CultureInfo.InvariantCulture), "x_world");
@@ -1139,8 +1206,6 @@ public partial class MainWindow : Window, IDisposable
     private void DrawSubs()
     {
         reader.ReadIfDue();
-        RefreshButton();
-        ImGui.SameLine();
         SubsTable.DrawControls();
         FilterBox(ref subsFilter, "subs");
         ReadLine(reader.Subs, FleetReader.SubsEvery);
@@ -1195,13 +1260,15 @@ public partial class MainWindow : Window, IDisposable
     private void DrawSupplies()
     {
         reader.ReadIfDue();
-        RefreshButton();
-        ImGui.SameLine();
-        SuppliesTable.DrawControls();
-        ReadLine(reader.Supplies, FleetReader.SuppliesEvery); // on its own line, as on every other page
+        // One control line, as the app's: Use over the last, Buy enough for, Repair kit price, Group by account, Columns;
+        // then when it was read.
         var supplies = reader.Supplies.Data;
-        if (supplies != null && supplies.Count > 0) SupplyDaysEditor(supplies[0].WindowDays, supplies[0].TargetDays);
-        if (reader.Credits.Data is { } priced) RepairKitPriceEditor(priced.RepairKitCost);
+        var gap = 16 * ImGuiHelpers.GlobalScale;
+        if (supplies != null && supplies.Count > 0) { SupplyDaysEditor(supplies[0].WindowDays, supplies[0].TargetDays); ImGui.SameLine(0, gap); }
+        if (reader.Credits.Data is { } priced) { RepairKitPriceEditor(priced.RepairKitCost); ImGui.SameLine(0, gap); }
+        SuppliesTable.DrawControls();
+        if (EditLineShown) { ImGui.SameLine(); EditLine(); }
+        ReadLine(reader.Supplies, FleetReader.SuppliesEvery);
         if (supplies == null) return;
         SuppliesSummary(supplies);
         SuppliesTable.Draw(supplies, fitRows: true);
@@ -1242,33 +1309,29 @@ public partial class MainWindow : Window, IDisposable
     private FleetTable<FcCredits.Total>? creditAccountsTable;
     private FleetTable<FcCredits.FcLine>? creditFcsTable;
     private int tankCostDraft = -1, tankCostShown = -1;
-    private int kitPriceDraft = -1, kitPriceShown = -1;
+    private string kitPriceDraft = ""; private int kitPriceShown = -1;
 
     // The price of a repair kit (Magitek repair material), as the app's Supplies page: for the gil of what to buy, Fight
-    // Club's gil a day after repairs and the Planner's repairs. Follows a change made elsewhere until it's changed here.
+    // Club's gil a day after repairs and the Planner's repairs. Follows a change made elsewhere until it's changed here;
+    // saved on leaving the box (or Enter), as the app's. Empty shows the "e.g. 2000" hint, as the app's.
     private void RepairKitPriceEditor(double saved)
     {
         var price = (int)Math.Round(saved);
-        if (kitPriceShown != price) { kitPriceShown = price; kitPriceDraft = price; }
+        if (kitPriceShown != price) { kitPriceShown = price; kitPriceDraft = price > 0 ? price.ToString(CultureInfo.InvariantCulture) : ""; }
         ImGui.AlignTextToFramePadding();
         Ui.Text("Repair kit price");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(100 * ImGuiHelpers.GlobalScale);
-        Ui.InputInt("##repairKitPrice", ref kitPriceDraft, 0);
-        Hover("What one Magitek repair material (repair kit) costs you, in gil: for the cost of what to buy, Fight Club's gil a day after repairs and the Voyage Planner's repairs.");
-        kitPriceDraft = Math.Max(0, kitPriceDraft);
-        ImGui.SameLine();
-        Tinted(Palette.Gil, "gil");
-        if (kitPriceDraft != price)
+        ImGui.InputTextWithHint("##repairKitPrice", "e.g. 2000", ref kitPriceDraft, 12, ImGuiInputTextFlags.CharsDecimal);
+        if (ImGui.IsItemDeactivatedAfterEdit())
         {
-            ImGui.SameLine();
-            using (ImRaii.Disabled(reader.Editing))
-                if (ImGui.Button("Save##repairKitPrice"))
-                {
-                    var gil = kitPriceDraft;
-                    reader.Edit("the repair kit price", c => FleetEdits.SaveRepairKitCost(c, gil));
-                }
+            var gil = int.TryParse(kitPriceDraft, NumberStyles.Integer, CultureInfo.InvariantCulture, out var g) ? Math.Max(0, g) : 0;
+            if (gil != price && !reader.Editing) reader.Edit("the repair kit price", c => FleetEdits.SaveRepairKitCost(c, gil));
+            else kitPriceDraft = price > 0 ? price.ToString(CultureInfo.InvariantCulture) : "";
         }
+        Hover("What one Magitek repair material (repair kit) costs you, in gil: for the cost of what to buy, Fight Club's gil a day after repairs and the Voyage Planner's repairs.");
+        ImGui.SameLine();
+        Ui.Text("gil");
     }
     private readonly Memo<FcCredits.Plan> creditPlan = new();
 
@@ -1308,17 +1371,13 @@ public partial class MainWindow : Window, IDisposable
         Ui.Text("Company credits per ceruleum tank");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(100 * ImGuiHelpers.GlobalScale);
-        Ui.InputInt("##tankCost", ref tankCostDraft, 0);
+        Ui.InputInt("##tankCost", ref tankCostDraft);
         tankCostDraft = Math.Clamp(tankCostDraft, 1, FcCredits.MaxTankCost);
-        if (tankCostDraft != plan.TankCost)
+        // Saved on leaving the box (or Enter), as the app's.
+        if (ImGui.IsItemDeactivatedAfterEdit() && tankCostDraft != plan.TankCost && !reader.Editing)
         {
-            ImGui.SameLine();
-            using (ImRaii.Disabled(reader.Editing))
-                if (ImGui.Button("Save##tankCost"))
-                {
-                    var cost = tankCostDraft;
-                    reader.Edit("the tank's price", c => FleetEdits.SaveTankCost(c, cost));
-                }
+            var cost = tankCostDraft;
+            reader.Edit("the tank's price", c => FleetEdits.SaveTankCost(c, cost));
         }
         ImGui.SameLine();
         Colored(Dim, "From the OIC Quartermaster at your Grand Company; check the price in game.");

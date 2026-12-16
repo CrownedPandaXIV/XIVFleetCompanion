@@ -45,7 +45,6 @@ public class SettingsTab : IDisposable
     private string pgPassword = "";
     private bool pgHasSavedPassword;
     private string pgSaveResult = "";
-    private DateTime clearArmedUntil = DateTime.MinValue;
 
     public SettingsTab(Plugin plugin)
     {
@@ -91,54 +90,88 @@ public class SettingsTab : IDisposable
         configuration.Save();
     }
 
-    // Which characters are synced: every one except the unticked, or only the ticked (for an account
-    // with many characters of which only a few should reach the app).
-    // The shared database's connection (Shared between PCs) and its saved login: one on screen, the one in use
-    // (configuration.UseRemoteConnection says which of the two once offered, ConnectionSlot).
-    public void DrawDatabaseConnection()
+    // The shared database's connection (Settings → Database), as the app's Database Connection: Address and Port, Database
+    // and User, Password (blank keeps the saved one), Test Database Connection (tries what's typed) and Save.
+    private string pgTestResult = "";
+    private volatile bool pgTesting;
+
+    public void DrawDatabaseConnection(Action openSetupHelp)
     {
-        Ui.Text("Database Connection");
-        using (ImRaii.PushColor(ImGuiCol.Text, Theme.Status(configuration.Theme, configuration.ColourBlindStatus).Dim))
-            Ui.Wrapped("The same details as on your other PCs: Database tools → What another PC needs shows them on the PC that keeps the database.");
+        var scale = ImGuiHelpers.GlobalScale;
+        void Field(string label, string id, ref string value, float width, int max, string hint = "", ImGuiInputTextFlags flags = ImGuiInputTextFlags.None)
+        {
+            ImGui.AlignTextToFramePadding();
+            Ui.Text(label);
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(width * scale);
+            ImGui.InputTextWithHint($"##{id}", hint, ref value, max, flags);
+        }
+        Field("Address", "pgHost", ref pgHost, 200, 100);
+        ImGui.SameLine(0, 16 * scale);
+        Field("Port", "pgPort", ref pgPort, 70, 10);
+        Field("Database", "pgDatabase", ref pgDatabase, 160, 100);
+        ImGui.SameLine(0, 16 * scale);
+        Field("User", "pgUser", ref pgUsername, 160, 100);
+        Field("Password", "pgPassword", ref pgPassword, 260, 100, pgHasSavedPassword ? "(already set - leave blank to keep)" : "(not set)", ImGuiInputTextFlags.Password);
 
-        ImGui.InputText("Address", ref pgHost, 100);
-        ImGui.InputText("Port", ref pgPort, 10);
-        ImGui.InputText("Database", ref pgDatabase, 100);
-        ImGui.InputText("Login", ref pgUsername, 100);
-        ImGui.InputText("Password", ref pgPassword, 100, ImGuiInputTextFlags.Password);
-        if (pgHasSavedPassword)
-            Ui.Disabled("A password is saved. Leave the box empty to keep it.");
-
-        if (ImGui.Button("Save"))
-            pgSaveResult = SaveCredential();
-
+        using (ImRaii.Disabled(pgTesting))
+        {
+            if (ImGui.Button("Test Database Connection")) TestTyped();
+        }
         ImGui.SameLine();
+        if (ImGui.Button("Save##pgSave"))
+            pgSaveResult = SaveCredential();
+        if (pgTestResult.Length > 0) { ImGui.SameLine(); Ui.Text(pgTestResult); }
+        if (pgSaveResult.Length > 0) { ImGui.SameLine(); Ui.Text(pgSaveResult); }
 
-        // Two clicks within a few seconds, so the saved connection is not removed by a stray click.
-        var clearArmed = DateTime.UtcNow < clearArmedUntil;
-        if (ImGui.Button(clearArmed ? "Click again to forget it" : "Forget the saved connection"))
-        {
-            if (clearArmed)
-            {
-                PostgresCredentialStore.Delete(configuration.UseRemoteConnection);
-                LoadSavedCredential();
-                pgSaveResult = "Cleared.";
-            }
-            else
-            {
-                clearArmedUntil = DateTime.UtcNow.AddSeconds(5);
-            }
-        }
-
-        if (!string.IsNullOrEmpty(pgSaveResult))
-        {
-            Ui.Wrapped(pgSaveResult);
-        }
+        using (ImRaii.PushColor(ImGuiCol.Text, Theme.Status(configuration.Theme, configuration.ColourBlindStatus).Dim))
+            Ui.Text("Setting up another PC, the plugin or Tailscale? See");
+        ImGui.SameLine(0, ImGui.CalcTextSize(" ").X);
+        if (Ui.LinkButton("Setup Help##connSetupHelp")) openSetupHelp();
+        ImGui.SameLine(0, 0);
+        using (ImRaii.PushColor(ImGuiCol.Text, Theme.Status(configuration.Theme, configuration.ColourBlindStatus).Dim))
+            Ui.Text(".");
     }
 
-    private void DrawCharacters()
+    // Tries what's typed in the form (a blank password: the saved one), without saving it.
+    private void TestTyped()
     {
-        if (!ImGui.CollapsingHeader("Characters")) return;
+        if (string.IsNullOrWhiteSpace(pgHost) || string.IsNullOrWhiteSpace(pgDatabase) || string.IsNullOrWhiteSpace(pgUsername))
+        {
+            pgTestResult = "Failed: Address, database and user must be filled in.";
+            return;
+        }
+        if (!int.TryParse(pgPort, out var port) || port < 1 || port > 65535)
+        {
+            pgTestResult = "Failed: Port must be a number from 1 to 65535.";
+            return;
+        }
+        var password = pgPassword.Length > 0 ? pgPassword : PostgresCredentialStore.Load(configuration.UseRemoteConnection)?.Password ?? "";
+        var (host, db, user) = (pgHost.Trim(), pgDatabase.Trim(), pgUsername.Trim());
+        pgTesting = true;
+        pgTestResult = "Testing...";
+        System.Threading.Tasks.Task.Run(async () =>
+        {
+            try
+            {
+                await using var conn = await Setup.DatabaseAdmin.Open(host, port, db, user, password, 10);
+                pgTestResult = "Connection successful.";
+            }
+            catch (Exception ex)
+            {
+                pgTestResult = $"Failed: {SyncFailure.Describe(ex)}";
+            }
+            finally
+            {
+                pgTesting = false;
+            }
+        });
+    }
+
+    // Which characters are synced: every one except the unticked, or only the ticked (for an account
+    // with many characters of which only a few should reach the app).
+    public void DrawCharacters()
+    {
         if (knownCharacters == null) ReadKnownCharacters();
 
         if (ImGui.RadioButton("Sync every character (untick any to leave out)", !configuration.SyncOnlyChosen))
@@ -202,26 +235,18 @@ public class SettingsTab : IDisposable
         pgSaveResult = saved == null && PostgresCredentialStore.LoadProblem != null
             ? "The saved database details couldn't be read (Windows' saved login is damaged). Enter them again and click Save."
             : "";
-        clearArmedUntil = DateTime.MinValue;
+        pgTestResult = "";
     }
 
     // Whether a database connection is saved (read with the form, not every frame).
     private bool hasSavedConnection;
 
-    /// <summary>shared: the settings shared with the app (drawn by the main window, after the Characters list).</summary>
-    public void Draw(Action? shared = null)
-    {
-        // A shared database with no details saved yet (just chosen): the form to type them comes first, and the settings
-        // shared with the app (which can't be read without it) wait until it's saved.
-        var connectFirst = configuration.FleetStore == FleetStoreChoice.SharedDatabase && !hasSavedConnection;
-        if (connectFirst)
-        {
-            DrawDatabaseConnection();
-            ImGui.Spacing();
-            ImGui.Separator();
-            ImGui.Spacing();
-        }
+    /// <summary>A shared database with no details saved yet (just chosen): the connection comes first.</summary>
+    public bool ConnectFirst => configuration.FleetStore == FleetStoreChoice.SharedDatabase && !hasSavedConnection;
 
+    // Settings → General → Syncing (only in the plugin: what the game sends, and when).
+    public void DrawSyncSettings()
+    {
         // Can't ref a property, so use a local copy
         var enabled = configuration.Enabled;
         if (Ui.Checkbox("Sync this game's fleet", ref enabled))
@@ -270,10 +295,12 @@ public class SettingsTab : IDisposable
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("\"Fleet\" by the clock at the top right: it says what needs you (subs back, supplies running low, houses...); hover for the list, click to open the Summary. Dalamud's own Server Info Bar settings can hide it too.");
 
+    }
+
+    // Settings → General → Look.
+    public void DrawLook()
+    {
         // The look of this window (Theme.cs): only it changes, never the game or other plugins. The app has the same looks.
-        ImGui.Spacing();
-        Ui.Text("Look");
-        ImGui.SameLine();
         ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
         var current = Theme.Info(configuration.Theme);
         using (var combo = Ui.Combo("##look", current.Name))
@@ -295,7 +322,7 @@ public class SettingsTab : IDisposable
         }
         ImGui.SameLine();
         Swatches(configuration.Theme);
-        Ui.Disabled(current.About);
+        Ui.Disabled(current.About + " Only this PC changes; the app has the same looks in its own Settings.");
         var colourBlind = configuration.ColourBlindStatus;
         if (Ui.Checkbox("Colour-blind friendly status colors", ref colourBlind))
         {
@@ -305,29 +332,12 @@ public class SettingsTab : IDisposable
         // A dim line under the box, as the app's.
         Ui.Disabled("Blue for fine, yellow for a look, orange-red for urgent, in place of green, amber and red: told apart with every common kind of colour blindness. Gil, addresses, Free Companies and classes are then in plain text.");
 
-        ImGui.Spacing();
-        DrawCharacters();
+    }
 
-        if (shared != null && !connectFirst)
-        {
-            ImGui.Spacing();
-            shared();
-        }
-
-        ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.Spacing();
-        if (configuration.FleetStore == FleetStoreChoice.ThisPc)
-        {
-            Ui.Text("Fleet data: Just this PC");
-            Ui.Wrapped($"Every game on this PC keeps your fleet in {FileDatabase.DefaultPath}, backed up once a day " +
-                              "(the Status page has Back up now). There's no database to connect to.");
-        }
-        else if (!connectFirst)
-            DrawDatabaseConnection();
-
-        // FC Tracker's file: only when it's needed (FC Tracker running, not answering directly, and its file not found
-        // where it usually is). A recent FC Tracker is asked directly, and its file is found by itself otherwise.
+    // FC Tracker's file (Settings → General): only when it's needed (FC Tracker running, not answering directly, and its
+    // file not found where it usually is). A recent FC Tracker is asked directly, and its file is found by itself otherwise.
+    public void DrawFcTrackerFile()
+    {
         if (configuration.FCTrackerConfigPath != checkedFcTrackerPath || DateTime.UtcNow - fcTrackerCheckedAt > TimeSpan.FromSeconds(5))
         {
             checkedFcTrackerPath = configuration.FCTrackerConfigPath;
@@ -340,10 +350,7 @@ public class SettingsTab : IDisposable
             return;
         }
         fcTrackerFileShown = true; // stays shown from then on, so it doesn't vanish as soon as it's found
-        ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.Spacing();
-        Ui.Text("FC Tracker's settings file");
+        MainWindow.Heading("FC Tracker's settings file");
         Ui.Wrapped("FC Tracker is running but didn't answer directly, so its Free Company and house details are read from its settings file instead.");
 
         var fcTrackerPath = configuration.FCTrackerConfigPath;
@@ -394,16 +401,16 @@ public class SettingsTab : IDisposable
     private string SaveCredential()
     {
         if (string.IsNullOrWhiteSpace(pgHost) || string.IsNullOrWhiteSpace(pgDatabase) || string.IsNullOrWhiteSpace(pgUsername))
-            return "Address, database and login must be filled in. Nothing was saved.";
+            return "Failed: Address, database and user must be filled in. Nothing was saved.";
         if (!int.TryParse(pgPort, out var portNum) || portNum < 1 || portNum > 65535)
-            return "Port must be a number from 1 to 65535. Nothing was saved.";
+            return "Failed: Port must be a number from 1 to 65535. Nothing was saved.";
 
         var password = pgPassword;
         if (password.Length == 0)
         {
             var saved = PostgresCredentialStore.Load(configuration.UseRemoteConnection);
             if (saved == null || string.IsNullOrEmpty(saved.Password))
-                return "Type the password (none is saved yet). Nothing was saved.";
+                return "Failed: Type the password (none is saved yet). Nothing was saved.";
             password = saved.Password;
         }
 

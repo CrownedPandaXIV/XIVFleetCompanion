@@ -18,7 +18,7 @@ namespace XIVFleetCompanion
             return new[]
             {
                 (ImGuiCol.WindowBg, C(t.Bg, 0.97f)), (ImGuiCol.ChildBg, C(t.Bg, 0f)), (ImGuiCol.PopupBg, C(t.Modal, 0.98f)),
-                (ImGuiCol.Border, C(t.Border)), (ImGuiCol.Separator, C(t.Border)),
+                (ImGuiCol.Separator, C(t.Border)),
                 (ImGuiCol.Text, C(t.Text)), (ImGuiCol.TextDisabled, C(t.Dim)), (ImGuiCol.TextSelectedBg, C(t.Accent, 0.35f)),
                 (ImGuiCol.TitleBg, C(t.Sidebar)), (ImGuiCol.TitleBgActive, C(t.Panel)), (ImGuiCol.TitleBgCollapsed, C(t.Sidebar)),
                 (ImGuiCol.FrameBg, C(t.Panel)), (ImGuiCol.FrameBgHovered, C(t.Hover)), (ImGuiCol.FrameBgActive, C(t.Border)),
@@ -27,6 +27,9 @@ namespace XIVFleetCompanion
                 (ImGuiCol.HeaderActive, C(t.HeaderAlpha >= 1 ? t.AccentStrong : t.Accent, t.HeaderAlpha >= 1 ? 1f : 0.4f)),
                 (ImGuiCol.CheckMark, C(t.Check)), (ImGuiCol.SliderGrab, C(t.Accent)), (ImGuiCol.SliderGrabActive, C(t.AccentStrong)),
                 (ImGuiCol.Tab, C(t.Hover)), (ImGuiCol.TabHovered, C(t.Accent, 0.5f)),
+                // The tab that's open in the accent, as the app's (not Dalamud's red).
+                (ImGuiCol.TabActive, C(t.Accent, 0.45f)), (ImGuiCol.TabUnfocused, C(t.Hover)), (ImGuiCol.TabUnfocusedActive, C(t.Accent, 0.45f)),
+                (ImGuiCol.Border, C(t.BorderStrong)),
                 (ImGuiCol.TableHeaderBg, C(t.Panel)), (ImGuiCol.TableBorderStrong, C(t.Border)), (ImGuiCol.TableBorderLight, C(t.Hover)),
                 (ImGuiCol.TableRowBg, C(t.Bg, 0f)), (ImGuiCol.TableRowBgAlt, C(t.RowAlt, t.RowAltAlpha)),
                 (ImGuiCol.ScrollbarBg, C(t.Sidebar, 0.6f)), (ImGuiCol.ScrollbarGrab, C(t.Border)), (ImGuiCol.ScrollbarGrabHovered, C(t.BorderStrong)),

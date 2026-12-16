@@ -3,6 +3,143 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.31 - 2026-12-16
+
+### Fixed
+- **Numbers no longer run into the next column:** every right-aligned value in a table keeps about a character's room
+  before its column's edge, so a number followed by a column of text ("1 Armoury chest") reads apart. A column fitted
+  to its contents (double-click its edge) keeps the room.
+- **Inventory, Where Is It?:** Quantity is a column of its own width, fitted to its contents and dragged wider or
+  narrower as any other, with the empty space after it, instead of stretching to the window's right edge.
+
+## 2.7.30 - 2026-12-16
+
+### Fixed
+- **Inventory, Where Is It?:** every item's rows share the same columns: the items are one table, each item's name and
+  count a heading row in it, so a column dragged wider or narrower (or a sort) applies to all of them, and widths
+  remembered from earlier versions no longer leave some items' columns narrower than others'. The column titles stay
+  at the top while it scrolls; "The first 50 items that match" shows above the table.
+
+## 2.7.29 - 2026-12-15
+
+### Changed
+- **Large figures are bigger,** about twice the size of the text around them, as the app's Trends figures: on Trends,
+  the trend cards, the Summary's cards and boxes, and the Voyage Planner's boxes.
+- **Trends, Now / Change over this span / Gained a day** sit together at the left, as the app's, rather than spread
+  across the window.
+- **Trends table:** drag its bottom-right corner to make it taller or shorter (remembered), as the app's; it starts
+  taller, as the app's does.
+
+### Fixed
+- **Labels over fields** (Trends' Value, Show, Time span and View, and the Voyage Planner's): those after the first sat
+  a couple of pixels lower than the first, and their fields with them.
+- **Trends chart:** the shading stops at 0 instead of running on into the room left below it.
+
+## 2.7.28 - 2026-12-15
+
+### Changed
+- **Inventory, Where Is It?:** each item's name is a heading with its count dim after it, as the app's (no longer a bar
+  that folds away); quantities sit at the right of their column; Export sits beside Columns on the top row.
+- **Inventory, Fleet:** the top row is Filter, Hide equipped gear, Columns and Export, as the app's.
+
+### Fixed
+- **Inventory, Where Is It?:** the Where column is wide enough for its title (it showed "WHE...").
+
+## 2.7.27 - 2026-12-15
+
+### Changed
+- **Column choices are shared with the app and every PC:** the columns shown in a table, and their order, are kept in
+  the database, so hiding, adding or moving one (or Reset columns) shows the same in the app and on the other PCs.
+  Until a table's columns are changed after updating, each side keeps its own choice. Needs app 1.13.18.
+- **The dotted line under a value with a hover** (Avg ilvl on the Retainers page, and elsewhere) has clear gaps at any
+  display scale, as the app's; scaled up, it had run together into a solid line.
+
+## 2.7.26 - 2026-12-15
+
+### Fixed
+- **An account's heading scrolled out of a table showed over what's above it** (the chart on the Character Roster),
+  as did a note across a row. They now stay inside the table's rows.
+
+## 2.7.25 - 2026-12-15
+
+### Changed
+- **Account headings in tables as the app's:** the account's name large in the heading colour, then its count and
+  who syncs it dim, under a line, in place of the coloured band. The first column (the drag handle and ×) is no
+  longer as wide as that line.
+- **The trends button beside a name** is the app's small step line, without the box.
+
+## 2.7.24 - 2026-12-14
+
+### Changed
+- **Tables stretch across the window again,** with their scrollbar at the window's right edge: in 2.7.23 they stopped
+  after their last column, which left their scrollbar in the middle of the window.
+- **Chart cards side by side** (a character's or Free Company's own trends) keep their buttons at their own right
+  edge, rather than over the next card.
+
+## 2.7.23 - 2026-12-14
+
+### Changed
+- **Laid out as the app's:** page titles are larger; the Salvage total is a heading; chart cards show the figure large
+  with its name above, and their buttons (7 d, 30 d, 90 d, Open in Trends, Hide) at the right, in place of the bar
+  that folded them away.
+- **Tables are only as wide as their columns,** as the app's, rather than the whole window.
+- **Voyage Planner:** Rank and the four parts on one row; the five stats in separate boxes with the number large;
+  Route, What this build reaches and Possible loot headings the size of Build's, with lines between the parts of the
+  page; the market price list is as wide as its text, so it's no longer cut off.
+
+## 2.7.22 - 2026-12-14
+
+### Fixed
+- **"Fleet" in the info bar could disappear after the plugin updated,** until the game was restarted: the new copy
+  could be handed the old copy's entry just as it was being removed. It now notices and takes the entry again within a
+  few seconds.
+
+## 2.7.21 - 2026-12-11
+
+### Changed
+- **Matched to the app's look:** section headings and the summary boxes' big figures in larger text (as the app's),
+  column titles in capitals and softer colour, the open tab in blue, checkboxes with a visible border, no lines
+  between summary boxes, and the Filter boxes with "Filter" greyed inside them.
+- **Shopping List choices are shared:** Buy from vendors, Show held items and the price scope are kept in the
+  database, so the app and every PC show the same list.
+- **Columns fit their contents:** every table measures its columns once again (saved widths are reset this once), so
+  Made's "of 2 / all made" and the Market board column are no longer cut off. Double-click a column's edge to fit it.
+- The Summary's warnings line keeps its button beside the text when there is room.
+
+## 2.7.20 - 2026-12-11
+
+### Added
+- **Settings in tabs, as the app's:** General, Database, Backups, Data and Setup Help, with the same sections in the
+  same order. The tab last open is remembered.
+  - General: Syncing and Characters (the plugin's own), Look, What do you run?, Live Market Prices, Warnings,
+    Updates and Credits (moved here from the Status page).
+  - Database: the connection form as the app's (Address and Port, Database and User, the password box says
+    "(already set - leave blank to keep)", Test Database Connection, Save, and a Setup Help link), New database on this
+    PC (folded away while the connection works), Move the database to this PC (behind "Move the database here..."),
+    Leftovers, Connections in Use, Speed Check, and Move your fleet.
+  - Setup Help: Set up this PC, then Connect another PC (with Let other PCs connect and whether other PCs can reach
+    this one), The plugin, Tailscale (with a connection test) and Found a problem?, and Remove everything (behind
+    "Remove everything...", with Cancel).
+- **What's new** (Settings → General → Updates): what changed in this version and the few before it.
+- **Speed Check** (Settings → Database): "Run speed check" times what each page reads, with Copy results.
+  /xivfleet speedtest opens it there.
+
+### Changed
+- **Matched to the app across every page (third parity review):** one Refresh in the page's header; link-style
+  buttons where the app has links; labels above the fields on Trends and the Voyage Planner; number boxes without
+  -/+ buttons, saved when you leave the box (Supplies, Gil & Market, stale days); no separator lines.
+  - Character Roster: drag rows by the grip to reorder; the × beside a name removes it, asking "Remove ...?" with
+    No and Yes, remove. PCs: the × beside a PC's name.
+  - Trends: Now, Change over this span and A day on average as three figures; ▲/▼ on the Summary tiles; a
+    character's or Free Company's trends open in a box over the page.
+  - Inventory: characters and Free Companies chosen with chips and a search box.
+  - Tables: right-click a table for Copy table and Export to CSV (the Export button stays).
+  - Voyage Planner, Route Finder, Build Finder: the app's layout (grid of parts, route as chips, two-line steps,
+    the What you want box).
+  - Parts: Look ahead and Filter on one line above the tabs.
+  - Messages: "Settings → Database" where the database isn't set up yet; the backup tools and Remove everything
+    worded as the app's.
+
 ## 2.7.19 - 2026-12-11
 
 ### Changed

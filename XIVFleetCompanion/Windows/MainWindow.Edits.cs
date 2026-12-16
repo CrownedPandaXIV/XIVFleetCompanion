@@ -1,11 +1,14 @@
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Data.Common;
 using System.Numerics;
+using System.Threading.Tasks;
 
 namespace XIVFleetCompanion.Windows;
 
@@ -234,6 +237,8 @@ public partial class MainWindow
     // ---- Gear targets (Retainers page) ----
 
     private (string Mode, int Value, bool OnlyCrafted) targetDraft;
+    // The retainer whose gear target was just saved: its box closes then (it stays open if the save failed, as the app's).
+    private long? targetSaved;
 
     /// <summary>The gear target cell: the target, and Edit (a small window with the mode, value and crafted-only, Save and Clear).</summary>
     private void TargetCell(RetainerRow r)
@@ -249,6 +254,12 @@ public partial class MainWindow
         }
         using var popup = ImRaii.Popup(popupId);
         if (!popup) return;
+        if (targetSaved == r.RetainerId)
+        {
+            targetSaved = null;
+            ImGui.CloseCurrentPopup();
+            return;
+        }
         Ui.Text($"Gear target for {r.Name}");
         ImGui.SetNextItemWidth(110 * ImGuiHelpers.GlobalScale);
         using (var combo = Ui.Combo("Target mode##targetMode", targetDraft.Mode == "level" ? "Level" : targetDraft.Mode == "ilvl" ? "ilvl" : "—"))
@@ -269,80 +280,24 @@ public partial class MainWindow
             {
                 var (mode, value, crafted) = targetDraft;
                 var id = Inv(r.RetainerId);
-                reader.Edit($"{r.Name}'s gear target", c => FleetEdits.SaveTarget(c, id, mode.Length > 0 ? mode : null, mode.Length > 0 || value != 0 ? value : null, crafted));
-                ImGui.CloseCurrentPopup();
+                var rid = r.RetainerId;
+                reader.Edit($"{r.Name}'s gear target", c => FleetEdits.SaveTarget(c, id, mode.Length > 0 ? mode : null, mode.Length > 0 || value != 0 ? value : null, crafted),
+                    error => { if (error == null) targetSaved = rid; });
             }
             ImGui.SameLine();
             if (ImGui.Button("Clear##target"))
             {
                 var id = Inv(r.RetainerId);
-                reader.Edit($"clearing {r.Name}'s gear target", c => FleetEdits.DeleteTarget(c, id));
-                ImGui.CloseCurrentPopup();
+                var rid = r.RetainerId;
+                reader.Edit($"clearing {r.Name}'s gear target", c => FleetEdits.DeleteTarget(c, id),
+                    error => { if (error == null) targetSaved = rid; });
             }
         }
         ImGui.SameLine();
         if (ImGui.Button("Cancel##target")) ImGui.CloseCurrentPopup();
+
     }
 
-    // ---- The Roster order (Roster page) ----
-
-    private List<RosterRow>? rosterOrderDraft;
-
-    /// <summary>Change order: the characters in Roster order, each moved up, down, or to the top, then saved in one go.</summary>
-    private void DrawRosterOrder()
-    {
-        var draft = rosterOrderDraft!;
-        Colored(Dim, "Move characters up or down, then save. The order is the Character Roster's everywhere" + (WithApp ? ", in the game and the app." : "."));
-        using (ImRaii.Disabled(reader.Editing))
-        {
-            if (ImGui.Button("Save order##rosterOrder"))
-            {
-                var cids = draft.Select(c => Inv(c.Cid)).ToList();
-                reader.Edit("the Character Roster order", async c => { await FleetEdits.SaveOrder(c, cids); return null; }, error => { if (error == null) rosterOrderDraft = null; });
-            }
-        }
-        ImGui.SameLine();
-        if (ImGui.Button("Cancel##rosterOrder")) rosterOrderDraft = null;
-        using var table = Ui.Table("##rosterOrder", 3, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.ScrollY,
-            new Vector2(0, Math.Max(160 * ImGuiHelpers.GlobalScale, ImGui.GetContentRegionAvail().Y)));
-        if (!table) return;
-        Ui.ScrollFreeze(0, 1);
-        Ui.SetupColumn("#");
-        Ui.SetupColumn("Character");
-        Ui.SetupColumn("Move");
-        Ui.HeadersRow();
-        // A move is applied after the list is drawn, so no row is drawn twice (or skipped) in the frame it's clicked.
-        Action? move = null;
-        for (var i = 0; i < draft.Count; i++)
-        {
-            var c = draft[i];
-            var at = i;
-            using var id = ImRaii.PushId($"order{c.Cid}");
-            Ui.NextRow();
-            Ui.NextColumn();
-            RightNumber(i + 1, Dim);
-            Ui.NextColumn();
-            CharacterCell(c.Character, c.World);
-            if (c.Account.Length > 0)
-            {
-                ImGui.SameLine();
-                Colored(Dim, $"· {c.Account}");
-            }
-            Ui.NextColumn();
-            using (ImRaii.Disabled(i == 0))
-            {
-                if (ImGui.SmallButton("Up")) move = () => (draft[at - 1], draft[at]) = (draft[at], draft[at - 1]);
-                ImGui.SameLine();
-                if (ImGui.SmallButton("To top")) move = () => { draft.RemoveAt(at); draft.Insert(0, c); };
-            }
-            ImGui.SameLine();
-            using (ImRaii.Disabled(i == draft.Count - 1))
-            {
-                if (ImGui.SmallButton("Down")) move = () => (draft[at + 1], draft[at]) = (draft[at], draft[at + 1]);
-            }
-        }
-        move?.Invoke();
-    }
 
     // ---- Gil & Market's unsold days, the Income window ----
 
@@ -358,17 +313,15 @@ public partial class MainWindow
         Ui.Text("Up for at least");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(90 * ImGuiHelpers.GlobalScale);
-        Ui.InputInt("days##staleDays", ref staleDaysDraft, 1);
+        Ui.InputInt("days##staleDays", ref staleDaysDraft);
         staleDaysDraft = Math.Clamp(staleDaysDraft, 1, FleetEdits.MaxStaleDays);
-        ImGui.SameLine();
-        using (ImRaii.Disabled(reader.Editing || staleDaysDraft == current))
+        // Saved on leaving the box (or Enter), as the app's.
+        if (ImGui.IsItemDeactivatedAfterEdit() && staleDaysDraft != current && !reader.Editing)
         {
-            if (ImGui.Button("Save##staleDays"))
-            {
-                var days = staleDaysDraft;
-                reader.Edit("the unsold days", c => FleetEdits.SaveStaleDays(c, days));
-            }
+            var days = staleDaysDraft;
+            reader.Edit("the unsold days", c => FleetEdits.SaveStaleDays(c, days));
         }
+        ImGui.SameLine();
         EditLine();
     }
 
@@ -411,87 +364,142 @@ public partial class MainWindow
                         reader.Edit("the Supplies days", c => FleetEdits.SaveSupplyDays(c, d, target));
         }
         ImGui.SameLine();
-        Colored(Dim, "·");
-        ImGui.SameLine();
         Ui.Text("Buy enough for");
         // The box follows what was read until it's changed here.
         if (restockShown != target) { restockShown = target; restockDraft = target; }
         ImGui.SameLine();
         ImGui.SetNextItemWidth(90 * ImGuiHelpers.GlobalScale);
-        Ui.InputInt("##restockDays", ref restockDraft, 1);
+        Ui.InputInt("##restockDays", ref restockDraft);
         restockDraft = Math.Clamp(restockDraft, 1, FleetEdits.MaxRestockDays);
+        // Saved on leaving the box (or Enter), as the app's.
+        if (ImGui.IsItemDeactivatedAfterEdit() && restockDraft != target && !reader.Editing)
+        {
+            var days = restockDraft;
+            reader.Edit("the Supplies days", c => FleetEdits.SaveSupplyDays(c, window, days));
+        }
         ImGui.SameLine();
         Ui.Text("days");
-        if (restockDraft != target)
+    }
+
+    // ---- Removing a character or a PC: a small × that asks first in a box, as the app's ----
+
+    private sealed record RemoveAsk(string What, string[] Lines, Func<DbConnection, Task<string?>> Remove);
+    private RemoveAsk? removeAsk;
+    private bool removeAskOpen;
+    private bool removeBusy;
+
+    /// <summary>The small × (hover: what it does); clicking it opens "Remove what?" with the lines, No and Yes, remove.</summary>
+    private void RemoveX(string id, string hover, string what, string[] lines, Func<DbConnection, Task<string?>> remove)
+    {
+        using (ImRaii.PushColor(ImGuiCol.Button, Vector4.Zero))
         {
-            ImGui.SameLine();
-            using (ImRaii.Disabled(reader.Editing))
+            if (Ui.SmallButton($"×##{id}")) { removeAsk = new RemoveAsk(what, lines, remove); removeAskOpen = true; }
+        }
+        Hover(hover);
+    }
+
+    private void DrawRemoveConfirm()
+    {
+        const string popupId = "###removeConfirm";
+        if (removeAsk is not { } ask) return;
+        if (removeAskOpen) { ImGui.OpenPopup(popupId); removeAskOpen = false; }
+        var open = true;
+        ImGui.SetNextWindowSize(new Vector2(460 * ImGuiHelpers.GlobalScale, 0));
+        using var modal = ImRaii.PopupModal($"Remove {ask.What}?{popupId}", ref open, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.AlwaysAutoResize);
+        if (!modal)
+        {
+            if (!removeBusy) removeAsk = null;
+            return;
+        }
+        foreach (var line in ask.Lines)
+        {
+            Ui.Wrapped(line);
+            ImGui.Spacing();
+        }
+        ImGui.Spacing();
+        using (ImRaii.Disabled(removeBusy))
+        {
+            if (ImGui.Button("No##removeNo") || (!removeBusy && ImGui.IsKeyPressed(ImGuiKey.Escape)))
             {
-                if (ImGui.Button("Save##restockDays"))
+                removeAsk = null;
+                ImGui.CloseCurrentPopup();
+                return;
+            }
+            ImGui.SameLine();
+            using (ImRaii.PushColor(ImGuiCol.Button, Red with { W = 0.6f }))
+            {
+                if (ImGui.Button(removeBusy ? "Removing...##removeYes" : "Yes, remove##removeYes"))
                 {
-                    var days = restockDraft;
-                    reader.Edit("the Supplies days", c => FleetEdits.SaveSupplyDays(c, window, days));
+                    removeBusy = true;
+                    reader.Edit($"removing {ask.What}", ask.Remove, _ => { removeBusy = false; removeAsk = null; });
                 }
             }
         }
-        if (EditLineShown)
-        {
-            ImGui.SameLine();
-            EditLine();
-        }
+        if (removeAsk == null) ImGui.CloseCurrentPopup();
     }
 
-    // ---- Removing a PC (PCs page) ----
-
-    private string? pcToRemove;
-
+    // The PCs page's ×, as the app's.
     private void RemovePcCell(PcRow p)
     {
-        var key = $"{p.Pc}|{p.Account}";
-        if (pcToRemove != key)
-        {
-            if (ImGui.SmallButton($"Remove##pc{key}")) pcToRemove = key;
-            Hover("Remove this PC from the list (a PC no longer used, or renamed)\nThis removes the PC's row and its last \"Check what I can see\" result. Characters and their data stay.\n" +
-                  "If the plugin still runs there, the PC comes back at its next sync.");
-            return;
-        }
-        using (ImRaii.PushColor(ImGuiCol.Button, Red with { W = 0.6f }))
-        {
-            if (ImGui.SmallButton($"Remove it##pcSure{key}"))
-            {
-                var (pc, account) = (p.Pc, p.Account);
-                reader.Edit($"removing {pc}", async c => (await FleetEdits.RemovePc(c, pc, account)).Error);
-                pcToRemove = null;
-            }
-        }
-        ImGui.SameLine();
-        if (ImGui.SmallButton($"Keep##pcKeep{key}")) pcToRemove = null;
+        var what = p.Account.Length > 0 ? $"{p.Pc} ({p.Account})" : p.Pc;
+        var (pc, account) = (p.Pc, p.Account);
+        RemoveX($"pc{p.Pc}|{p.Account}", "Remove this PC from the list (a PC no longer used, or renamed)", what,
+            new[] { "This removes the PC's row and its last \"Check what I can see\" result. Characters and their data stay.",
+                    "If the plugin still runs there, the PC comes back at its next sync." },
+            async c => (await FleetEdits.RemovePc(c, pc, account)).Error);
     }
 
-    private long? characterToRemove;
+    // The Character Roster's row tools, as the app's: the drag handle (drag a row onto another in the same list to move
+    // it there; off while sorted by a column or filtered) and the × that asks first.
+    private long? rosterDragging;
 
-    // The Character Roster's Remove, as the app's: asks first, naming the character and what goes.
-    private void RemoveCharacterCell(RosterRow c)
+    private void RosterRowTools(RosterRow c)
     {
-        if (characterToRemove != c.Cid)
+        var dragOff = RosterTable.Sorted || rosterFilter.Trim().Length > 0;
+        using (ImRaii.PushColor(ImGuiCol.Text, Dim))
+        using (ImRaii.PushFont(Dalamud.Interface.UiBuilder.IconFont))
         {
-            if (ImGui.SmallButton($"Remove##char{c.Cid}")) characterToRemove = c.Cid;
-            Hover("This removes the character and what is stored for it: subs, retainers (and their market listings), inventory and Free Company details. " +
-                  "Its chart history and venture rewards are kept but don't show.\nIf the plugin still syncs it, it comes back at the next sync (with its chart history), so untick it in the plugin's Characters list first.");
-            return;
+            var grip = Dalamud.Interface.FontAwesomeIcon.GripVertical.ToIconString();
+            ImGui.Selectable($"{grip}##drag{c.Cid}", rosterDragging == c.Cid, ImGuiSelectableFlags.None, ImGui.CalcTextSize(grip));
         }
-        using (ImRaii.PushColor(ImGuiCol.Button, Red with { W = 0.6f }))
+        if (!dragOff && ImGui.BeginDragDropSource())
         {
-            if (ImGui.SmallButton($"Remove {c.Character}##charSure{c.Cid}"))
-            {
-                var (cid, name) = (c.Cid.ToString(CultureInfo.InvariantCulture), c.Character);
-                reader.Edit($"removing {name}", async conn => await FleetEdits.RemoveCharacter(conn, cid));
-                characterToRemove = null;
-            }
+            rosterDragging = c.Cid;
+            ImGui.SetDragDropPayload("rosterRow", ReadOnlySpan<byte>.Empty, ImGuiCond.None);
+            Ui.Text(c.Character);
+            ImGui.EndDragDropSource();
         }
-        Hover("Can't be undone. If a game still syncs this character, it comes back at the next sync.");
-        ImGui.SameLine();
-        if (ImGui.SmallButton($"Keep##charKeep{c.Cid}")) characterToRemove = null;
+        else if (ImGui.IsItemHovered()) ImGui.SetTooltip(dragOff ? (RosterTable.Sorted ? "Reset Sorting to drag characters into a new order" : "Clear the filter to drag characters into a new order") : "Drag to reorder");
+        if (!dragOff && rosterDragging is long from && from != c.Cid && ImGui.BeginDragDropTarget())
+        {
+            if (!ImGui.AcceptDragDropPayload("rosterRow").IsNull) MoveRosterRow(from, c.Cid);
+            ImGui.EndDragDropTarget();
+        }
+        if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) rosterDragging = null;
+        ImGui.SameLine(0, 4 * ImGuiHelpers.GlobalScale);
+        var cid = c.Cid.ToString(CultureInfo.InvariantCulture);
+        RemoveX($"char{c.Cid}", $"Remove {c.Character} from the " + (WithApp ? "app and the game" : "fleet"), $"{c.Character} ({c.World})",
+            new[] { "This removes the character and what is stored for it: subs, retainers (and their market listings), inventory and Free Company details. Its chart history and venture rewards are kept but don't show.",
+                    "If the plugin still syncs it, it comes back at the next sync (with its chart history), so untick it in the plugin's Characters list first." },
+            conn => FleetEdits.RemoveCharacter(conn, cid));
+    }
+
+    // Moves a character to where another is, within the same account when grouped (as the app's lists), and saves the
+    // whole Roster order.
+    private void MoveRosterRow(long from, long to)
+    {
+        if (reader.Roster.Data is not { } roster) return;
+        var order = FleetOrder.Roster(roster, c => c.SortIndex, c => c.Character).ToList();
+        var a = order.FindIndex(c => c.Cid == from);
+        var b = order.FindIndex(c => c.Cid == to);
+        if (a < 0 || b < 0) return;
+        if (RosterTable.GroupByAccount && order[a].Account != order[b].Account) return;
+        var moved = order[a];
+        order.RemoveAt(a);
+        order.Insert(b, moved);
+        var cids = order.Select(c => Inv(c.Cid)).ToList();
+        reader.Edit("the Character Roster order", async conn => { await FleetEdits.SaveOrder(conn, cids); return null; });
+        rosterDragging = null;
     }
 
     // ---- Ticking parts off (Shopping List) ----

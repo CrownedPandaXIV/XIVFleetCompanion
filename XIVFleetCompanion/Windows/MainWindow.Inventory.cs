@@ -14,8 +14,11 @@ namespace XIVFleetCompanion.Windows;
 // every minute while a sub-page is shown; item names come from the game's own files.
 public partial class MainWindow
 {
-    private readonly HashSet<long> inventoryCharacters = new();
-    private readonly HashSet<decimal> inventoryFcs = new();
+    // In the order chosen (the chips' order), as the app's.
+    private readonly List<long> inventoryCharacters = new();
+    private readonly List<decimal> inventoryFcs = new();
+    private readonly Dictionary<string, string> pickerQuery = new();
+    private readonly HashSet<string> pickerOpen = new();
     private string inventoryFilter = "";
     // The lists these tabs show, worked out again only when what was read, the search or Hide equipped gear changes
     // (not every frame: "All" characters can be tens of thousands of stacks).
@@ -88,26 +91,61 @@ public partial class MainWindow
         }
     }
 
-    // A "Choose ... (N)" button with a list to tick, in the given order.
-    private static void ChooseList<T, TKey>(string label, string id, IReadOnlyList<T> options, Func<T, TKey> key, Func<T, string> name, HashSet<TKey> chosen) where TKey : notnull
+    // As the app's pickers: what's chosen as chips (× to take one off), then a search box; typing (or clicking in it) lists
+    // what matches, and a click adds it.
+    private void ChipPicker<TKey>(string id, string hint, float width, IReadOnlyList<(TKey Key, string Label, string Search)> options, List<TKey> chosen)
+        where TKey : notnull
     {
-        if (ImGui.Button($"{label} ({chosen.Count})##{id}")) ImGui.OpenPopup($"choose##{id}");
-        using var popup = ImRaii.Popup($"choose##{id}");
-        if (!popup) return;
-        if (ImGui.Button("All")) foreach (var o in options) chosen.Add(key(o));
-        ImGui.SameLine();
-        if (ImGui.Button("None")) chosen.Clear();
-        // At most 400 (scaled) tall; the rows' own height is already scaled.
-        using var list = ImRaii.Child($"##chooseList{id}", new System.Numerics.Vector2(320 * ImGuiHelpers.GlobalScale, Math.Min(400 * ImGuiHelpers.GlobalScale, options.Count * ImGui.GetFrameHeightWithSpacing() + 8)), false);
-        if (!list) return;
-        foreach (var o in options)
+        var scale = ImGuiHelpers.GlobalScale;
+        TKey? remove = default;
+        var removing = false;
+        var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
+        var first = true;
+        foreach (var key in chosen)
         {
-            var on = chosen.Contains(key(o));
-            if (Ui.Checkbox($"{name(o)}##{key(o)}", ref on))
+            var label = options.FirstOrDefault(o => o.Key.Equals(key)).Label ?? key.ToString() ?? "";
+            var chipWidth = ImGui.CalcTextSize(label).X + ImGui.CalcTextSize("×").X + ImGui.GetStyle().FramePadding.X * 4 + 6 * scale;
+            if (!first)
             {
-                if (on) chosen.Add(key(o)); else chosen.Remove(key(o));
+                ImGui.SameLine(0, 6 * scale);
+                if (ImGui.GetCursorPosX() + chipWidth > right) ImGui.NewLine();
             }
+            first = false;
+            var frame = ImGui.GetStyle().Colors[(int)ImGuiCol.FrameBg];
+            using (ImRaii.PushColor(ImGuiCol.Button, frame).Push(ImGuiCol.ButtonHovered, frame).Push(ImGuiCol.ButtonActive, frame))
+                Ui.SmallButton($"{label}##chip{id}{key}");
+            ImGui.SameLine(0, 0);
+            using (ImRaii.PushColor(ImGuiCol.Button, frame))
+            {
+                if (Ui.SmallButton($"×##chipX{id}{key}")) { remove = key; removing = true; }
+            }
+            Hover("Remove");
         }
+        if (removing) chosen.Remove(remove!);
+        var query = pickerQuery.GetValueOrDefault(id, "");
+        ImGui.SetNextItemWidth(width * scale);
+        if (ImGui.InputTextWithHint($"##pick{id}", hint, ref query, 64)) pickerOpen.Add(id);
+        var active = ImGui.IsItemActive();
+        if (active) pickerOpen.Add(id);
+        pickerQuery[id] = query;
+        if (!pickerOpen.Contains(id)) return;
+        var matches = options.Where(o => !chosen.Contains(o.Key) && FleetOrder.MatchesWords(o.Search, query)).ToList();
+        if (matches.Count == 0) { if (!active) pickerOpen.Remove(id); return; }
+        var rowHeight = ImGui.GetTextLineHeightWithSpacing();
+        var listHovered = false;
+        using (var list = ImRaii.Child($"##pickList{id}", new System.Numerics.Vector2(width * scale, Math.Min(220 * scale, matches.Count * rowHeight + 8)), true))
+        {
+            if (list)
+                foreach (var m in matches)
+                    if (Ui.Selectable($"{m.Label}##pickItem{id}{m.Key}", false))
+                    {
+                        chosen.Add(m.Key);
+                        pickerQuery[id] = "";
+                        pickerOpen.Remove(id);
+                    }
+        }
+        listHovered = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem | ImGuiHoveredFlags.ChildWindows);
+        if (!active && !listHovered && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) pickerOpen.Remove(id);
     }
 
     // "Hide equipped gear": one choice for Characters, Fleet totals and Where is it?, saved.
@@ -128,21 +166,25 @@ public partial class MainWindow
     private void DrawCharacterInventory()
     {
         var roster = reader.Roster.Data ?? new List<RosterRow>();
-        // In the Roster's order.
-        ChooseList("Choose characters", "invChars", roster, c => c.Cid, c => $"{c.Character} ({c.World})", inventoryCharacters);
-        if (!inventoryAggregate)
-        {
-            ImGui.SameLine();
-            CharacterInventoryTable.DrawControls();
-        }
-        FilterBox(ref inventoryFilter, "inventory");
-        ImGui.SameLine();
-        Ui.Checkbox("Aggregate totals across selected characters##invAggregate", ref inventoryAggregate);
-        HideEquippedBox();
+        // In the Roster's order, as the app's picker.
+        ChipPicker("invChars", "Search characters to add...", 260, FleetOrder.Roster(roster, c => c.SortIndex, c => c.Character)
+            .Select(c => (c.Cid, $"{c.Character} ({c.World})", $"{c.Character} ({c.World})")).ToList(), inventoryCharacters);
         if (inventoryCharacters.Count == 0)
         {
+            // When the list to choose from was read, then what to do, as the app's.
+            ReadLine(reader.Roster, FleetReader.ListsEvery);
             Ui.Wrapped("Choose one or more characters to see what they and their retainers hold.");
             return;
+        }
+        // The rest only once something is chosen, on a line under the picker, as the app's.
+        FilterBox(ref inventoryFilter, "inventory", sameLine: false);
+        ImGui.SameLine(0, 16 * ImGuiHelpers.GlobalScale);
+        Ui.Checkbox("Aggregate totals across selected characters##invAggregate", ref inventoryAggregate);
+        HideEquippedBox();
+        if (!inventoryAggregate)
+        {
+            ImGui.SameLine(0, 16 * ImGuiHelpers.GlobalScale);
+            CharacterInventoryTable.DrawControls();
         }
         var ids = inventoryCharacters.ToArray();
         var key = "characters:" + Ids(ids);
@@ -173,19 +215,29 @@ public partial class MainWindow
     private void DrawFcInventory()
     {
         var fcs = reader.Fcs.Data ?? new List<FcRow>();
-        ChooseList("Choose Free Companies", "invFcs", fcs, f => f.FcId, f => f.Name.Length > 0 ? f.Name : $"FC {f.FcId}", inventoryFcs);
-        if (!fcInventoryAggregate)
+        var roster = reader.Roster.Data ?? new List<RosterRow>();
+        // "FC name (Member, Member — World)", as the app's: Free Company names aren't unique.
+        ChipPicker("invFcs", "Search FCs by name, member, or world...", 320, fcs.Select(f =>
         {
-            ImGui.SameLine();
-            FcInventoryTable.DrawControls();
-        }
-        FilterBox(ref inventoryFilter, "inventory");
-        ImGui.SameLine();
-        Ui.Checkbox("Aggregate totals across selected FCs##invFcAggregate", ref fcInventoryAggregate);
+            var world = GameNames.World(f.HomeWorld);
+            var members = roster.Where(c => c.FcName == f.Name && c.World == world).Select(c => c.Character).Distinct().OrderBy(n => n, StringComparer.CurrentCulture).ToList();
+            var name = f.Name.Length > 0 ? f.Name : $"FC {f.FcId}";
+            var label = members.Count > 0 ? $"{name} ({string.Join(", ", members)} — {world})" : $"{name} ({world})";
+            return (f.FcId, label, $"{name} {string.Join(" ", members)} {world}");
+        }).ToList(), inventoryFcs);
         if (inventoryFcs.Count == 0)
         {
+            ReadLine(reader.Fcs, FleetReader.ListsEvery);
             Ui.Wrapped("Choose one or more Free Companies to see what their chests hold.");
             return;
+        }
+        FilterBox(ref inventoryFilter, "inventory", sameLine: false);
+        ImGui.SameLine(0, 16 * ImGuiHelpers.GlobalScale);
+        Ui.Checkbox("Aggregate totals across selected FCs##invFcAggregate", ref fcInventoryAggregate);
+        if (!fcInventoryAggregate)
+        {
+            ImGui.SameLine(0, 16 * ImGuiHelpers.GlobalScale);
+            FcInventoryTable.DrawControls();
         }
         var ids = inventoryFcs.ToArray();
         var key = "fcs:" + Ids(ids);
@@ -225,9 +277,11 @@ public partial class MainWindow
     private void DrawFleetTotals()
     {
         reader.ReadItemTotalsIfDue();
-        FleetTotalsTable.DrawControls();
-        FilterBox(ref inventoryFilter, "inventory");
+        // Filter, Hide equipped gear, then Columns and Export, as the app's.
+        FilterBox(ref inventoryFilter, "inventory", sameLine: false);
         HideEquippedBox();
+        ImGui.SameLine(0, 16 * ImGuiHelpers.GlobalScale);
+        FleetTotalsTable.DrawControls();
         ReadLine(reader.ItemTotals, FleetReader.ListsEvery);
         var read = reader.ItemTotals.Data;
         if (read == null) return;
@@ -257,6 +311,8 @@ public partial class MainWindow
     });
     // The column every item's table is sorted by (a heading clicked in any of them), as the app's one sort for all.
     private (string Key, bool Ascending)? whereSort;
+    // The items Where Is It? showed last, for its Export button (drawn above them).
+    private List<ItemPlaces> whereExport = new();
 
     private void DrawWhereIsIt()
     {
@@ -268,6 +324,20 @@ public partial class MainWindow
         HideEquippedBox();
         ImGui.SameLine();
         WhereColumns.ColumnsButton();
+        // Export beside Columns, as the app's; it exports the items shown last.
+        ImGui.SameLine();
+        TableExportUi.Button("whereIsIt", "Where is it", () =>
+        {
+            var shownNow = WhereColumns.Shown().Select(c => c.Key).ToList();
+            var heads = new Dictionary<string, string> { ["who"] = "Character / FC", ["where"] = "Where", ["qty"] = "Quantity" };
+            var rows = new List<List<string>> { new[] { "Item" }.Concat(shownNow.Select(k => heads[k])).ToList() };
+            foreach (var item in whereExport)
+                foreach (var p in item.Places)
+                    rows.Add(new[] { item.Name }.Concat(shownNow.Select(k => k == "who" ? $"{WhoText(p)}{(p.World.Length > 0 ? $" ({p.World})" : "")}" : k == "where" ? p.Where
+                        : p.Quantity.ToString("N0", CultureInfo.CurrentCulture))).ToList());
+            return rows;
+        });
+        whereExport = new List<ItemPlaces>();
         var held = reader.HeldItems.Data;
         var term = whereIsItSearch.Trim();
         if (term.Length >= 2 && held == null && reader.HeldItems.Error == null)
@@ -314,40 +384,41 @@ public partial class MainWindow
             return (all, items, WhereWidths(stacks, all));
         }, stacks, plugin.Configuration.HideEquippedGear, ImGui.GetFontSize());
         var shown = WhereColumns.Shown().Select(c => c.Key).ToList();
-        TableExportUi.Button("whereIsIt", "Where is it", () =>
+        whereExport = items;
+        if (items.Count == 0) { Ui.Text("Only equipped gear matches."); return; }
+        // Above the table (which fills the space left and scrolls), so it stays in view.
+        if (more) Colored(Dim, $"The first {WhereIsItLimit} items that match; type more of the name to narrow it down.");
+        // One table for every item, each item a heading row in it, so every row shares the same columns (their widths
+        // and a sort), with the column titles kept at the top while it scrolls.
+        var tableRight = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+        using var table = Ui.Table($"##whereTable|{string.Join(",", shown)}", shown.Count, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.Sortable | ImGuiTableFlags.SortTristate | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Resizable | ImGuiTableFlags.ScrollY);
+        if (!table) return;
+        Ui.ScrollFreeze(0, 1);
+        // Widths from the widest text in all the items.
+        foreach (var k in shown)
         {
-            var heads = new Dictionary<string, string> { ["who"] = "Character / FC", ["where"] = "Where", ["qty"] = "Quantity" };
-            var rows = new List<List<string>> { new[] { "Item" }.Concat(shown.Select(k => heads[k])).ToList() };
-            foreach (var item in items)
-                foreach (var p in item.Places)
-                    rows.Add(new[] { item.Name }.Concat(shown.Select(k => k == "who" ? $"{WhoText(p)}{(p.World.Length > 0 ? $" ({p.World})" : "")}" : k == "where" ? p.Where
-                        : p.Quantity.ToString("N0", CultureInfo.CurrentCulture))).ToList());
-            return rows;
-        });
-        if (items.Count == 0) Ui.Text("Only equipped gear matches.");
+            var flags = whereSort is { } ws && ws.Key == k ? (ws.Ascending ? ImGuiTableColumnFlags.DefaultSort | ImGuiTableColumnFlags.PreferSortAscending : ImGuiTableColumnFlags.DefaultSort | ImGuiTableColumnFlags.PreferSortDescending) : ImGuiTableColumnFlags.None;
+            if (k == "who") Ui.SetupColumn("Character / FC", ImGuiTableColumnFlags.WidthFixed | flags, widths[0]);
+            else if (k == "where") Ui.SetupColumn("Where", ImGuiTableColumnFlags.WidthFixed | flags, widths[2]);
+            else Ui.SetupColumn("Quantity", ImGuiTableColumnFlags.WidthFixed | flags, widths[3]);
+        }
+        Ui.HeadersRow();
+        var specs = ImGui.TableGetSortSpecs();
+        if (specs.SpecsDirty)
+        {
+            whereSort = specs.SpecsCount > 0 && specs.Specs.ColumnIndex < shown.Count && specs.Specs.SortDirection != ImGuiSortDirection.None
+                ? (shown[specs.Specs.ColumnIndex], specs.Specs.SortDirection != ImGuiSortDirection.Descending) : null;
+            specs.SpecsDirty = false;
+        }
+        var headingHeight = ImGui.GetFrameHeight() + 2 * ImGui.GetStyle().CellPadding.Y;
         foreach (var item in items)
         {
-            // "Cobalt Ingot   1,234 in 5 places", as the app's.
-            if (!ImGui.CollapsingHeader($"{item.Name}   {item.Total:N0} in {item.Places.Count} place{(item.Places.Count == 1 ? "" : "s")}##where{item.ItemId}", ImGuiTreeNodeFlags.DefaultOpen)) continue;
+            // "Cobalt Ingot  1,234 in 5 places": the name as a heading and the count dim after it, as the app's.
+            Ui.NextRow(headingHeight);
+            Ui.SetColumnIndex(0);
+            Ui.SetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetColorU32(ImGuiCol.WindowBg));
+            FleetTable<ItemPlace>.DrawHeading(item.Name, $"  {item.Total:N0} in {item.Places.Count} place{(item.Places.Count == 1 ? "" : "s")}", tableRight);
             var groups = whereByAccount ? FleetOrder.ByAccount(item.Places, p => p.Account) : new List<(string, List<ItemPlace>)> { ("", item.Places) };
-            using var table = Ui.Table($"##whereTable{item.ItemId}|{string.Join(",", shown)}", shown.Count, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.Sortable | ImGuiTableFlags.SortTristate);
-            if (!table) continue;
-            // The same widths in every item's table (from the widest text in all of them), so the columns line up.
-            foreach (var k in shown)
-            {
-                var flags = whereSort is { } ws && ws.Key == k ? (ws.Ascending ? ImGuiTableColumnFlags.DefaultSort | ImGuiTableColumnFlags.PreferSortAscending : ImGuiTableColumnFlags.DefaultSort | ImGuiTableColumnFlags.PreferSortDescending) : ImGuiTableColumnFlags.None;
-                if (k == "who") Ui.SetupColumn("Character / FC", ImGuiTableColumnFlags.WidthFixed | flags, widths[0]);
-                else if (k == "where") Ui.SetupColumn("Where", ImGuiTableColumnFlags.WidthFixed | flags, widths[2]);
-                else Ui.SetupColumn("Quantity", ImGuiTableColumnFlags.WidthStretch | flags);
-            }
-            Ui.HeadersRow();
-            var specs = ImGui.TableGetSortSpecs();
-            if (specs.SpecsDirty)
-            {
-                whereSort = specs.SpecsCount > 0 && specs.Specs.ColumnIndex < shown.Count && specs.Specs.SortDirection != ImGuiSortDirection.None
-                    ? (shown[specs.Specs.ColumnIndex], specs.Specs.SortDirection != ImGuiSortDirection.Descending) : null;
-                specs.SpecsDirty = false;
-            }
             foreach (var (label, unsorted) in groups)
             {
                 if (whereByAccount)
@@ -371,12 +442,11 @@ public partial class MainWindow
                         Ui.NextColumn();
                         if (k == "who") CharacterCell(WhoText(p), p.World);
                         else if (k == "where") Ui.Text(p.Where);
-                        else Ui.Text(p.Quantity.ToString("N0", CultureInfo.CurrentCulture));
+                        else TableCells.Right(p.Quantity.ToString("N0", CultureInfo.CurrentCulture));
                     }
                 }
             }
         }
-        if (more) Colored(Dim, $"The first {WhereIsItLimit} items that match; type more of the name to narrow it down.");
     }
 
     private static string WhoText(ItemPlace p) => p.Kind == "fc" ? $"{p.Who} (FC)" : p.Who;
@@ -384,19 +454,21 @@ public partial class MainWindow
     // Widths for Where is it?'s columns, worked out once per read (and again if the font size changes).
     private object? whereWidthsFor;
     private float whereWidthsFont;
-    private float[] whereWidths = new float[3];
+    private float[] whereWidths = new float[4];
 
     private float[] WhereWidths(object data, List<ItemPlaces> items)
     {
         var font = ImGui.GetFontSize();
         if (ReferenceEquals(whereWidthsFor, data) && whereWidthsFont == font) return whereWidths;
         float Width(string text) => ImGui.CalcTextSize(text).X;
-        var w = new[] { Width("Character / FC"), Width("World"), Width("Where") };
+        // The titles as drawn (in capitals), so a short column's title isn't cut off.
+        var w = new[] { Width("CHARACTER / FC"), Width("WORLD"), Width("WHERE"), Width("QUANTITY") };
         foreach (var p in items.SelectMany(i => i.Places))
         {
             w[0] = Math.Max(w[0], Math.Max(Width($"{WhoText(p)} {p.World}"), Width(p.Account.Length > 0 ? p.Account : "Ungrouped")));
             w[1] = Math.Max(w[1], Width(p.World));
             w[2] = Math.Max(w[2], Width(p.Where));
+            w[3] = Math.Max(w[3], Width(p.Quantity.ToString("N0", CultureInfo.CurrentCulture)) + TableCells.RightGap);
         }
         // A little room between the text and the next column.
         var pad = ImGui.GetStyle().CellPadding.X * 2 + ImGui.GetStyle().ItemSpacing.X;

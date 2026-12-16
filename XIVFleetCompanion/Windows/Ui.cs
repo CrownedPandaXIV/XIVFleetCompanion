@@ -1,5 +1,6 @@
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ImGuiFileDialog;
+using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using System;
 using System.Collections.Generic;
@@ -73,7 +74,8 @@ internal static class Ui
         return ImGui.SmallButton(label);
     }
 
-    public static bool InputInt(string label, ref int value, int step = 1, int stepFast = 100)
+    // A number box without the −/+ step buttons (as the app's boxes).
+    public static bool InputInt(string label, ref int value, int step = 0, int stepFast = 0)
     {
         if (Capture is { } c)
         {
@@ -81,6 +83,47 @@ internal static class Ui
             return false;
         }
         return ImGui.InputInt(label, ref value, step, stepFast);
+    }
+
+    /// <summary>The colour of link-style buttons (set from the look each frame).</summary>
+    public static Vector4 LinkColor { get; set; } = new(0.478f, 0.655f, 0.878f, 1f);
+    // The look's softer text colour, for column titles (MainWindow sets it each frame).
+    public static Vector4 SoftColor { get; set; } = new(0.6f, 0.62f, 0.66f, 1f);
+
+    /// <summary>A link-style button, as the app's: blue underlined text, a hand on hover. label may end in ##id.</summary>
+    public static bool LinkButton(string label)
+    {
+        if (Capture is { } c)
+        {
+            c.Add("");
+            return false;
+        }
+        var shown = TableCapture.Visible(label);
+        var size = ImGui.CalcTextSize(shown);
+        var start = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton(label.Contains("##", StringComparison.Ordinal) ? label : $"{label}##link", size);
+        var hovered = ImGui.IsItemHovered();
+        var color = hovered ? LinkColor with { W = 1f } * new Vector4(1.15f, 1.15f, 1.15f, 1f) : LinkColor;
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddText(start, ImGui.GetColorU32(color), shown);
+        draw.AddLine(new Vector2(start.X, start.Y + size.Y), new Vector2(start.X + size.X, start.Y + size.Y), ImGui.GetColorU32(color));
+        if (hovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        return clicked;
+    }
+
+    /// <summary>A dotted line under the last item, as the app marks a value that has a hover.</summary>
+    public static void HoverMark()
+    {
+        if (Capture != null) return;
+        var min = ImGui.GetItemRectMin();
+        var max = ImGui.GetItemRectMax();
+        // Square dots with clear gaps between them, sized to the display scale (fixed 2-pixel dashes ran together into a
+        // line when scaled up).
+        var dot = Math.Max(1f, MathF.Round(ImGuiHelpers.GlobalScale));
+        var y = MathF.Round(max.Y + dot);
+        var color = ImGui.GetColorU32(ImGuiCol.Text, 0.6f);
+        var draw = ImGui.GetWindowDrawList();
+        for (var x = MathF.Round(min.X); x + dot <= max.X; x += dot * 3) draw.AddRectFilled(new Vector2(x, y), new Vector2(x + dot, y + dot), color);
     }
 
     public static Scope Combo(string label, string preview, ImGuiComboFlags flags = ImGuiComboFlags.None)
@@ -102,14 +145,25 @@ internal static class Ui
 
     public static void SetupColumn(string label, ImGuiTableColumnFlags flags = ImGuiTableColumnFlags.None, float width = 0)
     {
+        // Shown in capitals, as the app's column titles (copied and exported as written).
         if (Capture is { } c) c.Header(label);
-        else ImGui.TableSetupColumn(label, flags, width);
+        else ImGui.TableSetupColumn(Capitals(label), flags, width);
     }
 
+    // "Still needed" -> "STILL NEEDED"; what follows "##" (the column's id) is left as it is.
+    private static string Capitals(string label)
+    {
+        var at = label.IndexOf("##", StringComparison.Ordinal);
+        return at < 0 ? label.ToUpperInvariant() : label[..at].ToUpperInvariant() + label[at..];
+    }
+
+    // Column titles in the softer colour, as the app's.
     public static void HeadersRow()
     {
         if (Capture is { } c) c.HeadersRow();
-        else ImGui.TableHeadersRow();
+        else
+            using (ImRaii.PushColor(ImGuiCol.Text, SoftColor))
+                ImGui.TableHeadersRow();
     }
 
     public static void NextRow(float minHeight = 0)
@@ -205,11 +259,17 @@ internal static class TableExportUi
     /// nearest heading above a table.</summary>
     public static string Heading { get; set; } = "";
 
+    private static string? openNext;
+
+    /// <summary>A right-click on table id: its Export menu opens (at the mouse), as the app's right-click on a table.</summary>
+    public static void RightClicked(string id) => openNext = id;
+
     /// <summary>Draws the Export button and its menu. rows: the table read as text (called only when asked).</summary>
     public static void Button(string id, string title, Func<List<List<string>>> rows)
     {
         if (TableCapture.Current != null) return;
-        if (ImGui.Button($"Export##export{id}")) ImGui.OpenPopup($"export##{id}");
+        if (ImGui.Button($"Export##export{id}") || openNext == id) ImGui.OpenPopup($"export##{id}");
+        if (openNext == id) openNext = null;
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Copy this table, or save it as a CSV file for Excel or Google Sheets.");
         using var popup = ImRaii.Popup($"export##{id}");
         if (!popup) return;

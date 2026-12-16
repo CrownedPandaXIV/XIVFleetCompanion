@@ -94,7 +94,7 @@ namespace XIVFleetCompanion
                 try
                 {
                     var l = login();
-                    if (l == null) throw new InvalidOperationException("The database connection isn't set up yet (Settings, Database).");
+                    if (l == null) throw new InvalidOperationException("The database isn't set up yet (Settings → Database).");
                     var (tools, error) = await PgBackups.FindTools(Load().Settings.PgBin, ToolsDir, await PgBackups.ServerMajor(l));
                     Tools = tools;
                     ToolsError = error;
@@ -157,7 +157,7 @@ namespace XIVFleetCompanion
         {
             if (Busy) return;
             Busy = true;
-            Status = "Asking the database which PostgreSQL it runs...";
+            Status = "Asking the database which PostgreSQL version it runs...";
             StatusOk = true;
             Task.Run(async () =>
             {

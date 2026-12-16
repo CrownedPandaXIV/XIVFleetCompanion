@@ -58,7 +58,7 @@ public class SpeedTestWindow : Window, IDisposable
         var (connectionString, error) = PostgresWriter.BuildConnectionString(remote);
         if (connectionString == null)
         {
-            status = error ?? "The database isn't set up yet (open the settings).";
+            status = error ?? "The database isn't set up yet (Settings → Database).";
             return;
         }
         var where = $"v{Plugin.VersionText}, shared database";
@@ -67,7 +67,7 @@ public class SpeedTestWindow : Window, IDisposable
         longestWhileRunning = 0;
         framesWhileRunning = 0;
         running = true;
-        status = "Testing...";
+        status = "Reading what each page shows...";
         Task.Run(async () =>
         {
             try
@@ -75,12 +75,12 @@ public class SpeedTestWindow : Window, IDisposable
                 var results = await SpeedTest.RunAsync(connectionString);
                 text = SpeedTest.ToText(results, where, framesWhileRunning > 0 ? longestWhileRunning * 1000.0 : null, longestBefore);
                 var failed = results.Count(r => r.Error != null);
-                status = failed == 0 ? "Done." : $"Done; {failed} part{(failed == 1 ? "" : "s")} failed (see below).";
+                status = failed == 0 ? "" : $"{failed} part{(failed == 1 ? "" : "s")} failed (see below).";
             }
             catch (Exception ex)
             {
                 text = null;
-                status = $"Could not connect: {ex.Message}";
+                status = $"The speed check couldn't run: {ex.Message}";
                 Plugin.Log.Warning($"Fleet Companion: speed test failed — {ex}");
             }
             finally
@@ -102,33 +102,39 @@ public class SpeedTestWindow : Window, IDisposable
             longestWhileRunning = seconds;
     }
 
-    // 2.x: drawn as a page of the main window (Tools); also still a window of its own.
-    public override void Draw() => DrawPage();
+    // 2.x: drawn in Settings → Database → Speed Check; also still a window of its own.
+    public override void Draw() => DrawSection();
 
-    public void DrawPage()
+    public void DrawPage() => DrawSection();
+
+    private bool copied;
+
+    // As the app's Speed Check: what it does, Run speed check (Checking... while it runs), Copy results, then the results.
+    public void DrawSection()
     {
         NoteFrame();
-        Ui.Wrapped("Times reading what the plugin's pages show (Summary, Subs, Supplies and the rest) from " +
-                          (plugin.OnThisPc ? "the fleet file" : "the database") + ". It runs in the background, so the game " +
-                          "shouldn't stutter; keep this page open while it runs to see the longest game frame. Only reads; nothing is changed.");
+        Ui.Wrapped("If pages are slow to load, this finds out why: how long reading what each page shows (Summary, Subs, Supplies " +
+                   "and the rest) from the database takes, and whether the game stutters meanwhile (keep Settings open while it runs " +
+                   "to see the longest game frame). It only reads, and takes up to a minute.");
         using (ImRaii.Disabled(running))
         {
-            if (ImGui.Button(running ? "Testing..." : "Test again")) Run();
+            if (ImGui.Button(running ? "Checking..." : "Run speed check")) { copied = false; Run(); }
         }
-        ImGui.SameLine();
-        using (ImRaii.Disabled(text == null || running))
+        if (text != null && !running)
         {
-            if (ImGui.Button("Copy results") && text != null)
+            ImGui.SameLine();
+            if (ImGui.Button(copied ? "Copied" : "Copy results"))
             {
                 ImGui.SetClipboardText(text);
-                status = "Copied. Paste it wherever you need it.";
+                copied = true;
             }
         }
-        ImGui.SameLine();
-        Ui.Text(status);
-
-        using var child = ImRaii.Child("##speedresults", Vector2.Zero, true);
-        if (!child.Success || text == null || running) return;
+        if (status.Length > 0)
+        {
+            ImGui.SameLine();
+            Ui.Text(status);
+        }
+        if (text == null || running) return;
         foreach (var line in text.Split('\n'))
             Ui.Wrapped(line.TrimEnd('\r'));
     }

@@ -13,6 +13,8 @@
     <Compile Include="..\..\XIVFleetCompanion\AllaganToolsConnector.Items.cs" Link="AllaganToolsConnector.Items.cs" />
     <Compile Include="..\..\XIVFleetCompanion\GamesOnThisPc.cs" Link="GamesOnThisPc.cs" />
     <Compile Include="..\..\XIVFleetCompanion\Memo.cs" Link="Memo.cs" />
+    <Compile Include="..\..\XIVFleetCompanion\InfoBarEntry.cs" Link="InfoBarEntry.cs" />
+    <Compile Include="..\..\XIVFleetCompanion\ColumnChoices.cs" Link="ColumnChoices.cs" />
     <Compile Include="..\..\XIVFleetCompanion\FcCredits.cs" Link="FcCredits.cs" />
     <Compile Include="..\..\XIVFleetCompanion\SyncSchedule.cs" Link="SyncSchedule.cs" />
     <Compile Include="..\..\XIVFleetCompanion\CharacterChoice.cs" Link="CharacterChoice.cs" />

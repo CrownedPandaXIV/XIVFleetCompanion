@@ -44,8 +44,8 @@ public partial class MainWindow
         using var tip = ImRaii.Tooltip();
         using var table = ImRaii.Table($"##salvage{s.Cid}{standard}", 4, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.PadOuterX);
         if (!table) return;
-        foreach (var h in new[] { "Piece", "Qty", "Price", "Subtotal" }) ImGui.TableSetupColumn(h);
-        ImGui.TableHeadersRow();
+        foreach (var h in new[] { "Piece", "Qty", "Price", "Subtotal" }) Ui.SetupColumn(h);
+        Ui.HeadersRow();
         long pieces = 0;
         double gil = 0;
         foreach (var i in ids)
@@ -83,8 +83,6 @@ public partial class MainWindow
     private void DrawSalvage()
     {
         reader.ReadIfDue(withMoney: true);
-        RefreshButton();
-        ImGui.SameLine();
         SalvageTable.DrawControls();
         FilterBox(ref salvageFilter, "salvage");
         ReadLine(reader.Salvage, FleetReader.MoneyEvery);
@@ -93,9 +91,10 @@ public partial class MainWindow
         var rows = salvage.Where(s => Matches(salvageFilter, s.Character, s.World, s.Account)).ToList();
         // The fleet's total first, as the app's Summary tile (the characters shown, when a filter is typed).
         ImGui.Spacing();
-        GilLine("Fleet-Wide Salvage Total:", rows.Sum(s => s.Gil), rows.Count < salvage.Count ? " (the characters shown)" : "");
+        // A heading, as the app's: in the larger font, the gil in gold.
+        using (Plugin.HeadingFont?.Push())
+            Runs(T("Fleet-Wide Salvage Total: ", headingColor), GilRun(rows.Sum(s => s.Gil)), T(rows.Count < salvage.Count ? " (the characters shown)" : "", Dim));
         BroughtBackLines(full: true);
-        ImGui.Separator();
         Ui.Text($"{Number(rows.Sum(s => s.Standard))} standard, {Number(rows.Sum(s => s.Extravagant))} extravagant");
         Colored(Dim, "Salvage in bags, retainers and saddlebags, and in the FC chest (counted on one member), at the fixed salvage prices.");
         TrendCardSection("Salvage value, whole fleet (gil)", "salvage_value");
@@ -198,13 +197,12 @@ public partial class MainWindow
     private void DrawIncome()
     {
         reader.ReadIfDue(withMoney: true);
-        RefreshButton();
-        FilterBox(ref incomeFilter, "income");
-        ReadLine(reader.Income, FleetReader.MoneyEvery);
+        // "Income over the last [N days]" (the window for all three tabs) and Filter on one line, then when it was read, as the app's.
         var income = reader.Income.Data;
+        if (income != null) IncomeWindowEditor(income.WindowDays);
+        FilterBox(ref incomeFilter, "income", sameLine: income != null);
+        ReadLine(reader.Income, FleetReader.MoneyEvery);
         if (income == null) return;
-        // Above the tabs, as the app: it's the window for all three.
-        IncomeWindowEditor(income.WindowDays);
         // What do you run? (Settings): the tabs for what isn't run are left out, as in the app.
         var subsOn = reader.Settings.Data?.UsesSubs ?? true;
         var retainersOn = reader.Settings.Data?.UsesRetainers ?? true;

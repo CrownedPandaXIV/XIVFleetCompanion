@@ -182,7 +182,7 @@ namespace XIVFleetCompanion
             var file = ToolDownloads.FirstOrDefault(d => d.Major == major);
             if (file != null) return (file, null);
             return (null, $"The database runs PostgreSQL {(major > 0 ? major.ToString(CultureInfo.InvariantCulture) : "of an unknown version")}. " +
-                          $"The tools can be fetched for PostgreSQL {ToolDownloads.Min(d => d.Major)} to {ToolDownloads.Max(d => d.Major)} only.");
+                          $"The backup tools can be downloaded for PostgreSQL {ToolDownloads.Min(d => d.Major)} to {ToolDownloads.Max(d => d.Major)} only.");
         }
 
         /// <summary>Keeps only what the tools need from a downloaded zip (nothing else is unpacked).</summary>

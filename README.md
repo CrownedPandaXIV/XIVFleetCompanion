@@ -53,7 +53,7 @@ Type `/xivfleet`. The first time, it asks **where your fleet data should live**:
 
 | | Just this PC | Shared between PCs |
 | --- | --- | --- |
-| What you install | nothing else | PostgreSQL on one PC (Settings → **Database tools** → **Set up this PC** installs and sets it up) |
+| What you install | nothing else | PostgreSQL on one PC (Settings → **Setup Help** → **Set up this PC** installs and sets it up) |
 | Where the fleet is | `%APPDATA%\XIV Fleet Companion\fleet.db`, shared by every game on this PC | a database your PCs and the app all use |
 | Where you see it | in the game, and in the app on this PC (1.10 or later) | in the game and in the app |
 | Backups | a copy a day in `Backups` beside the file, the last 7 kept, plus **Back up now** on the Status page | the app's backups |
@@ -65,10 +65,11 @@ that switches between the two, the app switches too.
 The file isn't allowed in a OneDrive, Dropbox, Google Drive or network folder: those copy it while a game is writing
 and can damage it. A setup that already had a database connection before 2.2 isn't asked and keeps using it.
 
-Then open the settings:
+Then open the settings. They have the app's tabs: **General**, **Database**, **Backups**, **Data** and **Setup Help**.
 
-- **Database connection** (Shared between PCs only): enter the same address, port, database name, username and password as on your other PCs (and in the
-  app, if you use it), or make a database with **Database tools**. The password is
+- **Database connection** (Settings → Database, Shared between PCs only): enter the same address, port, database name,
+  user and password as on your other PCs (and in the app, if you use it), and click **Test Database Connection**, or make a
+  database with **New database on this PC** or **Setup Help → Set up this PC**. The password is
   kept in Windows Credential Manager and never shown again. Leave the box empty to keep the saved one.
 - **Characters:** sync everyone AutoRetainer knows (the default), or only the characters you tick. "Tick only those
   with subs" is handy for accounts where only a few characters matter.
@@ -116,10 +117,11 @@ same one. The plugin keeps it up to date itself.
 
 Everything the app does for a shared database is in the plugin's Settings too, so a PC can do without the app:
 
-- **Database tools**: **Set up this PC** (installs PostgreSQL and Tailscale, lets other PCs connect, makes the
-  database), **New database on this PC**, **Let other PCs connect**, **Move the database to this PC**, **Leftovers
-  from moving the database**, **What another PC needs**, and **Remove everything from this PC**. Steps that change
-  Windows ask for its permission once.
+- **Settings → Database**: **New database on this PC**, **Move the database to this PC**, **Leftovers from moving the
+  database**, **Connections in Use** and **Speed Check**.
+- **Settings → Setup Help**: **Set up this PC** (installs PostgreSQL and Tailscale, lets other PCs connect, makes the
+  database), **Connect another PC** (with **Let other PCs connect**), **The plugin**, **Tailscale**, **Found a problem?**
+  and **Remove everything from this PC**. Steps that change Windows ask for its permission once.
 - **Backups of the shared database**: Back up now, a daily backup while a game runs (the app's scheduled task makes it
   instead where the app is installed), Test, Restore, Restore from a file, and Get the backup tools. They're the same
   backups and settings as the app's.

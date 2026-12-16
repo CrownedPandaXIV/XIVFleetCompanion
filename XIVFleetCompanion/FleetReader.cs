@@ -118,7 +118,14 @@ namespace XIVFleetCompanion
     /// <summary>What the Shopping List needs from the database: what's held where (fleet_shopping_held_view), the ticks
     /// (fleet_shopping_progress_view), the fleet's own retainers (their listings aren't the market), whether Live Market
     /// Prices is on and how many characters are on each world (for "Prices from").</summary>
-    public sealed record ShoppingRead(List<HeldRow> Held, string? Progress, HashSet<string> Exclude, bool LivePrices, List<(string World, int Characters)> Worlds);
+    public sealed record ShoppingRead(List<HeldRow> Held, string? Progress, HashSet<string> Exclude, bool LivePrices, List<(string World, int Characters)> Worlds)
+    {
+        /// <summary>The Shopping List's choices, shared by every PC and the app (null: not chosen yet anywhere).</summary>
+        public ShoppingChoices? Choices { get; init; }
+    }
+
+    /// <summary>Buy from vendors where they sell it, Show items already held in full, and Prices from (null: the default).</summary>
+    public sealed record ShoppingChoices(bool BuyFromVendors, bool ShowHeld, string? PriceScope);
 
     /// <summary>What was last read, when, and why the last read failed (null when it didn't).</summary>
     /// <summary>The settings the app and the plugin share (fleet_settings_view): the Warnings, the repair kit cost (null:
@@ -176,6 +183,8 @@ namespace XIVFleetCompanion
         private readonly Universalis universalis = new();
 
         public FleetRead<List<SubRow>> Subs { get; private set; } = new(null, null, null);
+        /// <summary>The tables' column choices shared with the app (fleet_column_choices_view), by table name.</summary>
+        public FleetRead<Dictionary<string, ColumnChoice>> ColumnChoicesRead { get; private set; } = new(null, null, null);
         public FleetRead<List<SupplyRow>> Supplies { get; private set; } = new(null, null, null);
         public FleetRead<CreditsRead> Credits { get; private set; } = new(null, null, null);
         public FleetRead<SummaryRow> Summary { get; private set; } = new(null, null, null);
@@ -244,7 +253,7 @@ namespace XIVFleetCompanion
         // One read on a connection of its own.
         private async Task RunRead(Func<DbConnection, Task> work)
         {
-            var cs = connectionString() ?? throw new InvalidOperationException("The database isn't set up yet (Settings tab).");
+            var cs = connectionString() ?? throw new InvalidOperationException("The database isn't set up yet (Settings → Database).");
             DbConnection conn;
             try
             {
@@ -299,7 +308,7 @@ namespace XIVFleetCompanion
         // The connection for one read: through `open` (which follows a moved database), else the connection string.
         private async Task<DbConnection> OpenAsync(string cs)
         {
-            if (open != null) return await open() ?? throw new InvalidOperationException("The database isn't set up yet (Settings tab).");
+            if (open != null) return await open() ?? throw new InvalidOperationException("The database isn't set up yet (Settings → Database).");
             var conn = new NpgsqlConnection(cs);
             try
             {
@@ -355,7 +364,7 @@ namespace XIVFleetCompanion
             var cs = connectionString();
             if (cs == null)
             {
-                const string notSetUp = "The database isn't set up yet (Settings tab).";
+                const string notSetUp = "The database isn't set up yet (Settings → Database).";
                 Subs = Subs with { Error = notSetUp };
                 Alerts = Alerts with { Error = notSetUp };
                 Supplies = Supplies with { Error = notSetUp };
@@ -396,6 +405,8 @@ namespace XIVFleetCompanion
                     // On the fleet file, cs is the file (for its daily backup).
                     if (keeper != null) await keeper.RunIfDueAsync(conn, Db.IsFile(conn) ? cs : null);
                     await CheckInIfDue(conn);
+                    // Every time (a small read): the columns chosen in the app or on another PC show here too.
+                    ColumnChoicesRead = await Read(conn, ReadColumnChoices, ColumnChoicesRead);
                     if (subs)
                     {
                         Subs = await Read(conn, ReadSubs, Subs);
@@ -543,6 +554,20 @@ namespace XIVFleetCompanion
         private static DateTime? Time(DbDataReader r, string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : Db.Time(r, i).ToLocalTime(); }
         /// <summary>A time column by its place, in local time (null when empty).</summary>
         public static DateTime? TimeAt(DbDataReader r, int i) => r.IsDBNull(i) ? null : Db.Time(r, i).ToLocalTime();
+
+        public static async Task<Dictionary<string, ColumnChoice>> ReadColumnChoices(DbConnection conn)
+        {
+            var choices = new Dictionary<string, ColumnChoice>();
+            await using var cmd = Db.Cmd("SELECT choice, value FROM fleet_column_choices_view", conn);
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+            {
+                var key = Text(r, "choice");
+                if (key.StartsWith(ColumnChoices.Prefix, StringComparison.Ordinal) && ColumnChoices.Parse(TextOrNull(r, "value")) is { } choice)
+                    choices[key[ColumnChoices.Prefix.Length..]] = choice;
+            }
+            return choices;
+        }
 
         public static async Task<FleetSettings> ReadSettings(DbConnection conn)
         {
@@ -1182,7 +1207,17 @@ namespace XIVFleetCompanion
                     while (await r.ReadAsync())
                         if (TextOrNull(r, "world") is { Length: > 0 } world) worlds[world] = worlds.GetValueOrDefault(world) + 1;
             }
-            return new ShoppingRead(held, progress, exclude, live, worlds.Select(kv => (kv.Key, kv.Value)).ToList());
+            // The choices, kept in the database so every PC and the app share them (FleetEdits.SaveShoppingChoices).
+            var choices = new Dictionary<string, string?>();
+            await using (var cmd = Db.Cmd("SELECT choice, value FROM fleet_shopping_choices_view", conn))
+            await using (var r = await cmd.ExecuteReaderAsync())
+                while (await r.ReadAsync())
+                    choices[Text(r, "choice")] = TextOrNull(r, "value");
+            ShoppingChoices? chosen = choices.Count == 0 ? null : new ShoppingChoices(
+                choices.GetValueOrDefault(FleetEdits.ShoppingVendorsKey) == "true",
+                choices.GetValueOrDefault(FleetEdits.ShoppingHeldKey) == "true",
+                choices.GetValueOrDefault(FleetEdits.ShoppingScopeKey) is { Length: > 0 } scope ? scope : null);
+            return new ShoppingRead(held, progress, exclude, live, worlds.Select(kv => (kv.Key, kv.Value)).ToList()) { Choices = chosen };
         }
 
         // --- In-game edits (2.x "ticking things off" stage): one at a time, in the background; once saved, everything is
@@ -1216,6 +1251,47 @@ namespace XIVFleetCompanion
             });
         }
 
+        // Column choices waiting to be saved, the latest for each table (FleetTable's Columns). Apart from Edit, so moving
+        // columns one after another isn't turned away as "another change is still being saved".
+        private readonly Dictionary<string, Func<DbConnection, Task>> columnSaves = new();
+        private bool columnSaving;
+        /// <summary>Why the last column choice couldn't be saved for the app and the other PCs (null: it was).</summary>
+        public string? ColumnSaveError { get; private set; }
+
+        /// <summary>Saves a table's column choice in the background; a later one for the same table replaces it.</summary>
+        public void SaveColumnsSoon(string table, Func<DbConnection, Task> save)
+        {
+            lock (columnSaves)
+            {
+                columnSaves[table] = save;
+                if (columnSaving) return;
+                columnSaving = true;
+            }
+            Task.Run(async () =>
+            {
+                while (true)
+                {
+                    List<Func<DbConnection, Task>> batch;
+                    lock (columnSaves)
+                    {
+                        if (columnSaves.Count == 0) { columnSaving = false; return; }
+                        batch = columnSaves.Values.ToList();
+                        columnSaves.Clear();
+                    }
+                    var cs = connectionString();
+                    if (cs == null) continue;
+                    try
+                    {
+                        await using var conn = await OpenAsync(cs);
+                        foreach (var save in batch) await save(conn);
+                        ColumnSaveError = null;
+                    }
+                    catch (PostgresException ex) { ColumnSaveError = ex.MessageText; }
+                    catch (Exception ex) { ColumnSaveError = ex.Message; }
+                }
+            });
+        }
+
         /// <summary>Saves an edit (FleetEdits): edit answers null when done, else why not. done is told the same, on a background thread.</summary>
         public void Edit(string what, Func<DbConnection, Task<string?>> edit, Action<string?>? done = null)
         {
@@ -1227,7 +1303,7 @@ namespace XIVFleetCompanion
             var cs = connectionString();
             if (cs == null)
             {
-                LastEdit = new EditNote(what, "The database isn't set up yet (Settings tab).", DateTime.Now);
+                LastEdit = new EditNote(what, "The database isn't set up yet (Settings → Database).", DateTime.Now);
                 return;
             }
             editing = true;
@@ -1333,7 +1409,7 @@ namespace XIVFleetCompanion
             var cs = connectionString();
             if (cs == null)
             {
-                foreach (var (key, _) in trendQueue) Finished(key, null, "The database isn't set up yet (Settings tab).");
+                foreach (var (key, _) in trendQueue) Finished(key, null, "The database isn't set up yet (Settings → Database).");
                 trendQueue.Clear();
                 return;
             }
@@ -1497,7 +1573,7 @@ namespace XIVFleetCompanion
             var cs = connectionString();
             if (cs == null)
             {
-                failed("The database isn't set up yet (Settings tab).");
+                failed("The database isn't set up yet (Settings → Database).");
                 return;
             }
             inventoryBusy = true;

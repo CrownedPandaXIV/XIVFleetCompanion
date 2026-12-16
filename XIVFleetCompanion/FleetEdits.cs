@@ -218,6 +218,37 @@ namespace XIVFleetCompanion
             await cmd.ExecuteNonQueryAsync();
         }
 
+        // The Shopping List's choices, shared by every PC and the app (as its ipc/shopping.js).
+        public const string ShoppingVendorsKey = "shopping_buy_from_vendors";
+        public const string ShoppingHeldKey = "shopping_show_held";
+        public const string ShoppingScopeKey = "shopping_price_scope";
+
+        /// <summary>The Shopping List's choices: Buy from vendors where they sell it, Show items already held in full, and Prices from.</summary>
+        public static async Task SaveShoppingChoices(DbConnection conn, ShoppingChoices choices)
+        {
+            await SaveSetting(conn, ShoppingVendorsKey, choices.BuyFromVendors ? "true" : "false");
+            await SaveSetting(conn, ShoppingHeldKey, choices.ShowHeld ? "true" : "false");
+            await SaveSetting(conn, ShoppingScopeKey, choices.PriceScope ?? "");
+        }
+
+        /// <summary>A table's chosen columns, for the app and every PC (as the app's ipc/column-choices.js): merged with the
+        /// saved choice (ColumnChoices.Merge), or removed (reset: the table's own columns again everywhere).</summary>
+        public static async Task SaveColumnChoice(DbConnection conn, string table, IReadOnlyList<string>? shown, IReadOnlyCollection<string> labels,
+            IEnumerable<string> known)
+        {
+            var key = ColumnChoices.Prefix + table;
+            if (shown == null)
+            {
+                await using var delete = Command(conn, "DELETE FROM tier3_settings WHERE setting_key = $1", key);
+                await delete.ExecuteNonQueryAsync();
+                return;
+            }
+            string? before;
+            await using (var read = Command(conn, "SELECT setting_value FROM tier3_settings WHERE setting_key = $1", key))
+                before = await read.ExecuteScalarAsync() as string;
+            await SaveSetting(conn, key, ColumnChoices.Write(ColumnChoices.Merge(ColumnChoices.Parse(before), shown, labels, known)));
+        }
+
         /// <summary>Live Market Prices: whether to ask Universalis for prices.</summary>
         public static Task SaveLivePrices(DbConnection conn, bool on) => SaveSetting(conn, "universalis_enabled", on ? "true" : "false");
 
