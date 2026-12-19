@@ -1288,7 +1288,7 @@ public partial class MainWindow : Window, IDisposable
                                                     (r.Character, What: "repair kits", Days: r.RepairKitsPerDay != null ? r.RepairKitsDaysLeft : null) })
             .Where(x => x.Days != null).OrderBy(x => x.Days).FirstOrDefault();
         var buyNote = new List<(string, Vector4?)>();
-        if (credits is { RepairKitCost: > 0 }) buyNote.AddRange(new[] { T("Repair kits ≈ "), T($"{Number((long)Math.Round(kits * credits.RepairKitCost))} gil", Palette.Gil), T(". ") });
+        if (credits is { RepairKitCost: > 0 }) buyNote.AddRange(new[] { T("Repair kits ~ "), T($"{Number((long)Math.Round(kits * credits.RepairKitCost))} gil", Palette.Gil), T(". ") });
         buyNote.Add(T($"FC chests hold {Number(chest)} ceruleum."));
         SummaryCards("##suppliesCards",
             ("Fleet use per day", new[] { T($"{PerDay(rows.Sum(r => r.CeruleumPerDay ?? 0))} ceruleum · {PerDay(rows.Sum(r => r.RepairKitsPerDay ?? 0))} repair kits") }, null),

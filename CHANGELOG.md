@@ -3,6 +3,16 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.32 - 2026-12-19
+
+### Fixed
+- **Minus signs show as minus signs:** the game's font has no minus sign, so a loss on the Income page ("-1,234") and
+  the salvage less repairs line showed "=". They are hyphens now; the worked-out rank-up times on Subs
+  and the repair kit estimate on Supplies use "~" in place of "≈", which the font also lacks.
+- **Income, Subs:** Group by account, Columns and Export sit above the cards, as the app's. A character whose subs are
+  all on routes Fight Club doesn't list shows "— *" under Expected with the same hover, and the repair kit price in
+  the note is in gold.
+
 ## 2.7.31 - 2026-12-16
 
 ### Fixed

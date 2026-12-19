@@ -136,7 +136,7 @@ public partial class MainWindow
         new("repairs", "Repairs / day", c =>
         {
             if (!c.Enough) return;
-            TableCells.Right(c.KitPerDay > 0 ? $"−{Gil(c.KitPerDay)}" : "0", c.KitPerDay > 0 ? Amber : (Vector4?)null);
+            TableCells.Right(c.KitPerDay > 0 ? $"-{Gil(c.KitPerDay)}" : "0", c.KitPerDay > 0 ? Amber : (Vector4?)null);
             Hover($"{Number(c.KitsUsed)} repair kits used over {c.SpanDays:0.0} days");
         }, c => c.Enough ? c.KitPerDay : 0, c => !c.Enough),
         new("real", "Real net / day", c => { if (c.Enough) TableCells.Right(Gil(c.PerDay), c.PerDay > 0 ? Green : Red); }, c => c.Enough ? c.PerDay : 0, c => !c.Enough),
@@ -145,16 +145,17 @@ public partial class MainWindow
         new("expected", "Expected / day", c =>
         {
             var e = ExpectedOf(c.Cid);
-            if (e?.Expected is not double x) { Colored(Dim, "—"); return; }
-            TableCells.Right(Gil(x) + (e.Value.Unmatched > 0 ? " *" : ""), Palette.Gil);
-            if (e.Value.Unmatched > 0)
+            // "— *" when every sub is on a route Fight Club doesn't list, as the app's.
+            if (e?.Expected is not double x) TableCells.Right(e is { Unmatched: > 0 } ? "— *" : "—", Dim);
+            else TableCells.Right(Gil(x) + (e.Value.Unmatched > 0 ? " *" : ""), Palette.Gil);
+            if (e is { Unmatched: > 0 })
                 Hover($"{e.Value.Unmatched} of {c.Subs} sub{(c.Subs == 1 ? " is" : "s are")} on a route Fight Club does not list, so {(e.Value.Unmatched == 1 ? "it is" : "they are")} left out of expected.");
         }, c => ExpectedOf(c.Cid)?.Expected ?? double.MinValue, c => ExpectedOf(c.Cid)?.Expected == null),
         // Real net less expected, signed, coloured as Of expected (as the app's Difference / day).
         new("difference", "Difference / day", c =>
         {
-            if (Difference(c) is not double d) { if (c.Enough) Colored(Dim, "—"); return; }
-            var text = $"{(d > 0 ? "+" : d < 0 ? "−" : "")}{Gil(Math.Abs(d))}";
+            if (Difference(c) is not double d) { if (c.Enough) TableCells.Right("—", Dim); return; }
+            var text = $"{(d > 0 ? "+" : d < 0 ? "-" : "")}{Gil(Math.Abs(d))}";
             if (Share(c) is double sh && sh < 0.75) TableCells.Right(text, Red); else if (Share(c) is double sh2 && sh2 < 0.9) TableCells.Right(text, Amber); else TableCells.Right(text);
         }, c => Difference(c) ?? double.MinValue, c => Difference(c) == null),
         new("share", "Of expected", c =>
@@ -226,11 +227,11 @@ public partial class MainWindow
         }
     }
 
-    // As the app's incomeSigned: "+1,234", "−1,234" or "0".
+    // As the app's incomeSigned: "+1,234", "-1,234" (a hyphen: the game's font has no minus sign) or "0".
     private static string Signed(double value)
     {
         var n = (long)Math.Round(value);
-        return $"{(n > 0 ? "+" : n < 0 ? "−" : "")}{Number(Math.Abs(n))}";
+        return $"{(n > 0 ? "+" : n < 0 ? "-" : "")}{Number(Math.Abs(n))}";
     }
 
     private void DrawSubIncome(IncomeRead income)
@@ -243,9 +244,11 @@ public partial class MainWindow
         var real = compared.Sum(c => c.PerDay);
         var expected = compared.Sum(c => ExpectedOf(c.Cid)!.Value.Expected!.Value);
         var below = compared.Count(c => Share(c) < 0.9);
+        // Group by account, Columns and Export above the cards, as the app's.
+        IncomeTable.DrawControls();
         SummaryCards("##incomeCards",
             ("Fleet real net per day", new[] { GilRun(counted.Sum(c => c.PerDay)) },
-                new[] { GilRun(counted.Sum(c => c.SalvagePerDay), ""), T(" salvage − "), GilRun(counted.Sum(c => c.KitPerDay), ""), T(" repairs") }),
+                new[] { GilRun(counted.Sum(c => c.SalvagePerDay), ""), T(" salvage - "), GilRun(counted.Sum(c => c.KitPerDay), ""), T(" repairs") }),
             ("Against expected", compared.Count == 0 ? new[] { T("—") } : new[] { T($"{SubRoutes.Round(real / expected * 100):0}% of "), GilRun(expected), T(" a day") },
                 compared.Count == 0 ? new[] { T("0 characters compared") }
                     : new[] { T($"{compared.Count} character{(compared.Count == 1 ? "" : "s")} compared: "), T($"{Signed(real - expected)} gil", Palette.Gil), T(" a day") }),
@@ -253,13 +256,14 @@ public partial class MainWindow
                 new[] { T("Amber under 90% of expected, red under 75%.") }));
         // What the numbers mean, as the app's note.
         var withoutSubs = reader.Roster.Data?.Count(r => r.SubsBuilt == 0) ?? 0;
-        // One dim note, as the app's.
-        Note($"Salvage: every piece that came into a character's bags or retainers over the last {income.WindowDays} days, at its vendor price (selling or moving it is not counted). " +
-             (income.KitCost > 0 ? $"Repairs: repair kits used at {Gil(income.KitCost)} gil each. " : "Repairs: repair kits used (set the repair kit price on the Supplies page to count them). ") +
-             "Expected: the subs' Current gil/day from the Subs page, for the routes they are on now." +
+        // One dim note, the repair kit price in gold, as the app's.
+        var before = $"Salvage: every piece that came into a character's bags or retainers over the last {income.WindowDays} days, at its vendor price (selling or moving it is not counted). ";
+        var after = "Expected: the subs' Current gil/day from the Subs page, for the routes they are on now." +
                    (notEnough > 0 ? $" {notEnough} character{(notEnough == 1 ? " has" : "s have")} less than a day of salvage history." : "") +
-                   (withoutSubs > 0 ? $" {withoutSubs} character{(withoutSubs == 1 ? "" : "s")} with no subs built {(withoutSubs == 1 ? "is" : "are")} left out." : ""));
-        IncomeTable.DrawControls();
+                   (withoutSubs > 0 ? $" {withoutSubs} character{(withoutSubs == 1 ? "" : "s")} with no subs built {(withoutSubs == 1 ? "is" : "are")} left out." : "");
+        WrappedRuns(income.KitCost > 0
+            ? new (string, Vector4?)[] { (before + "Repairs: repair kits used at ", null), ($"{Gil(income.KitCost)} gil", Palette.Gil), (" each. " + after, null) }
+            : new (string, Vector4?)[] { (before + "Repairs: repair kits used (set the repair kit price on the Supplies page to count them). " + after, null) });
         var rows = income.Characters.Where(c => Matches(incomeFilter, c.Character, c.World, c.Account)).ToList();
         if (rows.Count == 0) { Ui.Text(income.Characters.Count == 0 ? "No characters with subs built yet." : "Nothing matches."); return; }
         IncomeTable.Draw(rows);
