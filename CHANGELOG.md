@@ -3,6 +3,13 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.33 - 2026-12-19
+
+### Fixed
+- **Build Finder no longer flickers:** with Sort by "Lowest rank", a table once sorted by a column (Voyage, say) could
+  flip between its rank groups and the sorted list every frame. A table keeps its sort when its columns change, so it
+  stays sorted (Reset Sorting brings the rank groups back). Route Finder's Item column is kept steady the same way.
+
 ## 2.7.32 - 2026-12-19
 
 ### Fixed
