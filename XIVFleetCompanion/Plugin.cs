@@ -211,6 +211,10 @@ public sealed class Plugin : IDalamudPlugin
         var waited = System.Diagnostics.Stopwatch.StartNew();
         while ((syncInProgress || moving) && waited.Elapsed < TimeSpan.FromSeconds(5)) System.Threading.Thread.Sleep(50);
 
+        // The database connections kept open for reuse are closed now, so a reloaded copy doesn't leave them on the
+        // server (each counts towards its connection limit) until they time out.
+        try { Npgsql.NpgsqlConnection.ClearAllPools(); } catch (Exception e) { Log.Warning($"Fleet Companion: closing database connections: {e.Message}"); }
+
         AutoRetainer?.Dispose();
         ECommonsMain.Dispose();
     }

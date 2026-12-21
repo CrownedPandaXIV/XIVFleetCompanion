@@ -71,7 +71,19 @@ public partial class MainWindow : Window, IDisposable
             fleet.SaveColumnsSoon(table, conn => FleetEdits.SaveColumnChoice(conn, table, shown, labels, known));
     }
 
-    public void Dispose() => settings.Dispose();
+    public void Dispose()
+    {
+        settings.Dispose();
+        // Work still running in the background (Route Finder, Compare Builds, Levelling Plan) stops, rather than
+        // carrying on after the plugin is gone.
+        foreach (var cancel in new[] { rfCancel, cmpCancel, lvCancel })
+        {
+            if (cancel == null) continue;
+            try { cancel.Cancel(); } catch (ObjectDisposedException) { }
+            cancel.Dispose();
+        }
+        rfCancel = cmpCancel = lvCancel = null;
+    }
 
     /// <summary>Opens the window at a page.</summary>
     public void OpenAt(Tab tab)

@@ -3,6 +3,18 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.35 - 2026-12-21
+
+### Fixed
+- **Database connections closed on unload:** when the plugin updates, reloads or the game closes, the connections it
+  kept open for reuse are closed at once, rather than sitting on the database server (counting towards its connection
+  limit) until they time out.
+- **Background work stops on unload:** Route Finder, Compare Builds and Levelling Plan work still running is
+  cancelled, rather than carrying on after the plugin is gone.
+- **No folder check on the game's thread:** with shared backups on, the once-a-minute look at whether a backup is
+  due (its settings file and the backups folder) runs in the background, so a slow network or synced folder can't
+  make the game hitch.
+
 ## 2.7.34 - 2026-12-21
 
 ### Changed
