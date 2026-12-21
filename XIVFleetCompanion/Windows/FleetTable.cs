@@ -332,9 +332,9 @@ public sealed class FleetTable<T>
         if (ExtrasFailed() is { } failed)
         {
             // Wrapped at a set width (the popup fits its contents, so it has no width of its own to wrap at).
-            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + 360 * ImGuiHelpers.GlobalScale);
-            using (ImRaii.PushColor(ImGuiCol.Text, Danger)) Ui.Text($"Could not load the added columns: {failed}");
-            ImGui.PopTextWrapPos();
+            using (ImRaii.TextWrapPos(ImGui.GetCursorPosX() + 360 * ImGuiHelpers.GlobalScale))
+            using (ImRaii.PushColor(ImGuiCol.Text, Danger))
+                Ui.Text($"Could not load the added columns: {failed}");
         }
         ImGui.Spacing();
         using (ImRaii.Disabled(!HasChoice))
@@ -618,14 +618,15 @@ public static class TableCells
         var room = ImGui.GetContentRegionAvail().X - gap;
         if (room > width) ImGui.SetCursorPosX(ImGui.GetCursorPosX() + room - width);
         // One item with its gap, so a hover asked for after it is the value's.
-        ImGui.BeginGroup();
-        if (color is Vector4 c)
+        using (ImRaii.Group())
         {
-            using (ImRaii.PushColor(ImGuiCol.Text, c)) Ui.Text(text);
+            if (color is Vector4 c)
+            {
+                using (ImRaii.PushColor(ImGuiCol.Text, c)) Ui.Text(text);
+            }
+            else Ui.Text(text);
+            KeepGap(gap);
         }
-        else Ui.Text(text);
-        KeepGap(gap);
-        ImGui.EndGroup();
     }
 
     /// <summary>After a right-aligned value: the gap kept as part of the cell, so a column fitted to its contents (a

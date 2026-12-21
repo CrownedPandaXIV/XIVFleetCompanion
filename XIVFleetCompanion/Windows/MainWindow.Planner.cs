@@ -337,28 +337,29 @@ public partial class MainWindow
     {
         var frame = ImGui.GetStyle().Colors[(int)ImGuiCol.FrameBg];
         var clicked = false;
-        ImGui.BeginGroup();
-        using (ImRaii.PushColor(ImGuiCol.Button, frame).Push(ImGuiCol.ButtonHovered, frame).Push(ImGuiCol.ButtonActive, frame))
-        using (ImRaii.PushStyle(ImGuiStyleVar.FrameRounding, ImGui.GetFrameHeight() / 2))
+        using (ImRaii.Group())
         {
-            var start = ImGui.GetCursorScreenPos();
-            // The label drawn by hand so the number can be softer than the sector (the button's own text is hidden).
-            using (ImRaii.PushColor(ImGuiCol.Text, Vector4.Zero))
-                Ui.SmallButton($"{number} {text}##{id}");
-            if (TableCapture.Current == null)
+            using (ImRaii.PushColor(ImGuiCol.Button, frame).Push(ImGuiCol.ButtonHovered, frame).Push(ImGuiCol.ButtonActive, frame))
+            using (ImRaii.PushStyle(ImGuiStyleVar.FrameRounding, ImGui.GetFrameHeight() / 2))
             {
-                var at = start + new Vector2(ImGui.GetStyle().FramePadding.X, 0);
-                var draw = ImGui.GetWindowDrawList();
-                draw.AddText(at, ImGui.GetColorU32(Dim), number);
-                draw.AddText(at + new Vector2(ImGui.CalcTextSize($"{number} ").X, 0), ImGui.GetColorU32(ImGuiCol.Text), text);
+                var start = ImGui.GetCursorScreenPos();
+                // The label drawn by hand so the number can be softer than the sector (the button's own text is hidden).
+                using (ImRaii.PushColor(ImGuiCol.Text, Vector4.Zero))
+                    Ui.SmallButton($"{number} {text}##{id}");
+                if (TableCapture.Current == null)
+                {
+                    var at = start + new Vector2(ImGui.GetStyle().FramePadding.X, 0);
+                    var draw = ImGui.GetWindowDrawList();
+                    draw.AddText(at, ImGui.GetColorU32(Dim), number);
+                    draw.AddText(at + new Vector2(ImGui.CalcTextSize($"{number} ").X, 0), ImGui.GetColorU32(ImGuiCol.Text), text);
+                }
             }
+            ImGui.SameLine(0, 0);
+            using (ImRaii.PushColor(ImGuiCol.Button, frame))
+            using (ImRaii.PushColor(ImGuiCol.Text, Dim))
+                clicked = Ui.SmallButton($"×##{id}x");
+            Hover("Remove");
         }
-        ImGui.SameLine(0, 0);
-        using (ImRaii.PushColor(ImGuiCol.Button, frame))
-        using (ImRaii.PushColor(ImGuiCol.Text, Dim))
-            clicked = Ui.SmallButton($"×##{id}x");
-        Hover("Remove");
-        ImGui.EndGroup();
         return clicked;
     }
 

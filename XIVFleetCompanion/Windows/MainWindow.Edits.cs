@@ -462,18 +462,23 @@ public partial class MainWindow
             var grip = Dalamud.Interface.FontAwesomeIcon.GripVertical.ToIconString();
             ImGui.Selectable($"{grip}##drag{c.Cid}", rosterDragging == c.Cid, ImGuiSelectableFlags.None, ImGui.CalcTextSize(grip));
         }
-        if (!dragOff && ImGui.BeginDragDropSource())
+        var dragged = false;
+        if (!dragOff)
         {
-            rosterDragging = c.Cid;
-            ImGui.SetDragDropPayload("rosterRow", ReadOnlySpan<byte>.Empty, ImGuiCond.None);
-            Ui.Text(c.Character);
-            ImGui.EndDragDropSource();
+            using var source = ImRaii.DragDropSource();
+            if (source)
+            {
+                dragged = true;
+                rosterDragging = c.Cid;
+                ImGui.SetDragDropPayload("rosterRow", ReadOnlySpan<byte>.Empty, ImGuiCond.None);
+                Ui.Text(c.Character);
+            }
         }
-        else if (ImGui.IsItemHovered()) ImGui.SetTooltip(dragOff ? (RosterTable.Sorted ? "Reset Sorting to drag characters into a new order" : "Clear the filter to drag characters into a new order") : "Drag to reorder");
-        if (!dragOff && rosterDragging is long from && from != c.Cid && ImGui.BeginDragDropTarget())
+        if (!dragged && ImGui.IsItemHovered()) ImGui.SetTooltip(dragOff ? (RosterTable.Sorted ? "Reset Sorting to drag characters into a new order" : "Clear the filter to drag characters into a new order") : "Drag to reorder");
+        if (!dragOff && rosterDragging is long from && from != c.Cid)
         {
-            if (!ImGui.AcceptDragDropPayload("rosterRow").IsNull) MoveRosterRow(from, c.Cid);
-            ImGui.EndDragDropTarget();
+            using var target = ImRaii.DragDropTarget();
+            if (target.Success && !ImGui.AcceptDragDropPayload("rosterRow").IsNull) MoveRosterRow(from, c.Cid);
         }
         if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) rosterDragging = null;
         ImGui.SameLine(0, 4 * ImGuiHelpers.GlobalScale);

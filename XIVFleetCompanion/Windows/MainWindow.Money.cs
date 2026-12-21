@@ -107,13 +107,14 @@ public partial class MainWindow
     private void BroughtBackLines(bool full)
     {
         if (reader.BroughtBack.Data?.Value is not { } back) return;
-        ImGui.BeginGroup();
-        if (full)
-            Runs(T($"Brought back since {back.SinceText}: ", Dim), GilRun(back.Gil),
-                T($", {Number(back.Pieces)} piece{(back.Pieces == 1 ? "" : "s")} from {Number(back.Voyages)} voyage{(back.Voyages == 1 ? "" : "s")}.", Dim));
-        else
-            Runs(T($"Brought back since {back.SinceText}: ", Dim), GilRun(back.Gil));
-        ImGui.EndGroup();
+        using (ImRaii.Group())
+        {
+            if (full)
+                Runs(T($"Brought back since {back.SinceText}: ", Dim), GilRun(back.Gil),
+                    T($", {Number(back.Pieces)} piece{(back.Pieces == 1 ? "" : "s")} from {Number(back.Voyages)} voyage{(back.Voyages == 1 ? "" : "s")}.", Dim));
+            else
+                Runs(T($"Brought back since {back.SinceText}: ", Dim), GilRun(back.Gil));
+        }
         Hover(back.MonthsText);
         // Each account's figure, the gil in gold (the line AccountsLine gives, in pieces).
         if (full && back.AccountsLine != null)

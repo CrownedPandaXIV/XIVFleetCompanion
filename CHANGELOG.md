@@ -3,6 +3,13 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.34 - 2026-12-21
+
+### Changed
+- **Steadier drawing:** every ImGui group, table, drag and drop, wrap width, colour and style the window opens is
+  closed by an ImRaii scope, so an error partway through a page can't leave ImGui's stack unbalanced. Nothing looks
+  or works differently.
+
 ## 2.7.33 - 2026-12-19
 
 ### Fixed

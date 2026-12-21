@@ -1,5 +1,8 @@
+using System;
+using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility.Raii;
 
 namespace XIVFleetCompanion
 {
@@ -38,17 +41,14 @@ namespace XIVFleetCompanion
             };
         }
 
-        /// <summary>Pushes a look's colors (before the window is drawn); returns how many, for <see cref="Pop"/>.</summary>
-        public static int Push(ThemeChoice theme)
+        /// <summary>Pushes a look's colors (before the window is drawn); disposing it pops them all.</summary>
+        public static IDisposable? Push(ThemeChoice theme)
         {
             var colors = Colors(theme);
-            foreach (var (col, color) in colors) ImGui.PushStyleColor(col, color);
-            return colors.Length;
-        }
-
-        public static void Pop(int count)
-        {
-            if (count > 0) ImGui.PopStyleColor(count);
+            if (colors.Length == 0) return null;
+            var pushed = ImRaii.PushColor(colors[0].Item1, colors[0].Item2);
+            foreach (var (col, color) in colors.Skip(1)) pushed.Push(col, color);
+            return pushed;
         }
     }
 }

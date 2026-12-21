@@ -119,9 +119,10 @@ public partial class MainWindow
         if (fill != null) { draw.ChannelsSplit(2); draw.ChannelsSetCurrent(1); }
         ImGui.SetCursorScreenPos(start + pad);
         boxInset += pad.X;
-        ImGui.BeginGroup();
-        content();
-        ImGui.EndGroup();
+        using (ImRaii.Group())
+        {
+            content();
+        }
         boxInset -= pad.X;
         var end = ImGui.GetItemRectMax() + pad;
         if (fullWidth) end.X = Math.Max(end.X, right);
@@ -643,10 +644,11 @@ public partial class MainWindow
         var width = runs.Sum(r => ImGui.CalcTextSize(r.Text).X);
         var free = ImGui.GetContentRegionAvail().X - gap - width;
         if (free > 0) ImGui.SetCursorPosX(ImGui.GetCursorPosX() + free);
-        ImGui.BeginGroup();
-        Runs(runs);
-        TableCells.KeepGap(gap);
-        ImGui.EndGroup();
+        using (ImRaii.Group())
+        {
+            Runs(runs);
+            TableCells.KeepGap(gap);
+        }
     }
 
     // A stat: one the goals ask for in full with what it has to spare (green; amber at exactly 0), the rest greyed. On
@@ -654,9 +656,10 @@ public partial class MainWindow
     private void FinderStat(string name, double value, double? spare, SubCalculator.Breakpoint? need, List<string>? why)
     {
         if (need == null || spare is not double sp) { TableCells.Right(PlannerN(value), Dim); return; }
-        ImGui.BeginGroup();
-        RightRuns((PlannerN(value), null), ($" +{PlannerN(sp)}", sp == 0 ? Amber : Green));
-        ImGui.EndGroup();
+        using (ImRaii.Group())
+        {
+            RightRuns((PlannerN(value), null), ($" +{PlannerN(sp)}", sp == 0 ? Amber : Green));
+        }
         var whom = why is { Count: > 0 } ? string.Join(", ", why) : "the goals";
         Hover($"{(sp == 0 ? "Exactly" : $"{PlannerN(sp)} more {name} than")} what {whom} needs ({PlannerN(need.Low)})");
     }
@@ -699,9 +702,10 @@ public partial class MainWindow
             }
             else if (r.RangeNeeded is int n)
             {
-                ImGui.BeginGroup();
-                RightRuns((PlannerN(r.Stats.Range), null), ($" +{PlannerN(r.Stats.Range - n)}", Green));
-                ImGui.EndGroup();
+                using (ImRaii.Group())
+                {
+                    RightRuns((PlannerN(r.Stats.Range), null), ($" +{PlannerN(r.Stats.Range - n)}", Green));
+                }
                 Hover($"{PlannerN(r.Stats.Range - n)} more range than the route uses ({PlannerN(n)})");
             }
             else TableCells.Right(PlannerN(r.Stats.Range));

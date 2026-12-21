@@ -454,25 +454,28 @@ public partial class MainWindow
             var s = TrendsMath.Stats(lines[0].Item3, result.Timestamps);
             // Three blocks side by side at the left, 40 apart, a small label over a large number, as the app's.
             ImGui.Spacing();
-            ImGui.BeginGroup();
-            Colored(softColor, "Now");
-            using (Plugin.FigureFont?.Push())
-                Tinted(TrendValueColor(metric.Key), TrendsMath.Full(s.Current));
-            ImGui.EndGroup();
+            using (ImRaii.Group())
+            {
+                Colored(softColor, "Now");
+                using (Plugin.FigureFont?.Push())
+                    Tinted(TrendValueColor(metric.Key), TrendsMath.Full(s.Current));
+            }
             ImGui.SameLine(0, 40 * scale);
-            ImGui.BeginGroup();
-            Colored(softColor, "Change over this span");
-            using (Plugin.FigureFont?.Push())
-                Ui.Text(Signed(s.Change));
-            if (s.Percent != null) { ImGui.SameLine(); ChangeText(s); }
-            ImGui.EndGroup();
+            using (ImRaii.Group())
+            {
+                Colored(softColor, "Change over this span");
+                using (Plugin.FigureFont?.Push())
+                    Ui.Text(Signed(s.Change));
+                if (s.Percent != null) { ImGui.SameLine(); ChangeText(s); }
+            }
             ImGui.SameLine(0, 40 * scale);
-            ImGui.BeginGroup();
-            Colored(softColor, RateLabel(metric.Key));
-            Hover(RateHint(metric.Key));
-            using (Plugin.FigureFont?.Push())
-                Ui.Text(Signed(Rate(metric.Key, s)));
-            ImGui.EndGroup();
+            using (ImRaii.Group())
+            {
+                Colored(softColor, RateLabel(metric.Key));
+                Hover(RateHint(metric.Key));
+                using (Plugin.FigureFont?.Push())
+                    Ui.Text(Signed(Rate(metric.Key, s)));
+            }
         }
         if (trendTable)
         {
@@ -617,16 +620,17 @@ public partial class MainWindow
         // The card's own right edge (a cell's, when the cards are side by side), for the buttons.
         var cardRight = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
         // The title, and under it the value now (large) and its change.
-        ImGui.BeginGroup();
-        Colored(Dim, title);
-        if (open && stats?.Current != null)
+        using (ImRaii.Group())
         {
-            using (Plugin.FigureFont?.Push())
-                Tinted(TrendValueColor(metricKey) ?? headingColor, TrendsMath.Full(stats.Current));
-            ImGui.SameLine();
-            ArrowChangeText(stats);
+            Colored(Dim, title);
+            if (open && stats?.Current != null)
+            {
+                using (Plugin.FigureFont?.Push())
+                    Tinted(TrendValueColor(metricKey) ?? headingColor, TrendsMath.Full(stats.Current));
+                ImGui.SameLine();
+                ArrowChangeText(stats);
+            }
         }
-        ImGui.EndGroup();
 
         // The buttons at the right.
         var style = ImGui.GetStyle();
@@ -700,14 +704,15 @@ public partial class MainWindow
         }
         reader.ReadTrendsIfDue();
         var scale = ImGuiHelpers.GlobalScale;
-        ImGui.BeginGroup();
-        using (ImRaii.PushColor(ImGuiCol.Text, headingColor))
+        using (ImRaii.Group())
         {
-            using (Plugin.FigureFont?.Push())
-                Ui.Text(detail.Name);
+            using (ImRaii.PushColor(ImGuiCol.Text, headingColor))
+            {
+                using (Plugin.FigureFont?.Push())
+                    Ui.Text(detail.Name);
+            }
+            Colored(Dim, detail.Kind == "character" ? "Character trends" : "Free Company trends");
         }
-        Colored(Dim, detail.Kind == "character" ? "Character trends" : "Free Company trends");
-        ImGui.EndGroup();
         // The span and Close at the right, as the app's.
         var labels = new[] { (30, "30 days"), (90, "90 days"), (365, "1 year") };
         var style = ImGui.GetStyle();

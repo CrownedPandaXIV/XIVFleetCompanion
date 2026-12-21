@@ -512,10 +512,11 @@ public partial class MainWindow
         var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
         Tag(letter, color);
         ImGui.SameLine();
-        ImGui.BeginGroup();
-        Ui.Text(name);
-        Colored(Dim, under);
-        ImGui.EndGroup();
+        using (ImRaii.Group())
+        {
+            Ui.Text(name);
+            Colored(Dim, under);
+        }
         if (button == null) return false;
         var width = ImGui.CalcTextSize(button.Split("##")[0]).X + ImGui.GetStyle().FramePadding.X * 2;
         ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), right - width));
