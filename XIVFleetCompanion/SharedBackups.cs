@@ -200,15 +200,19 @@ namespace XIVFleetCompanion
             if (now < nextDailyLook || Busy) return;
             nextDailyLook = now.AddMinutes(1);
             if (!isShared()) return;
-            var settings = Load().Settings;
-            if (!settings.Enabled || !PgBackups.Due(settings, PgBackups.List(settings.Folder), now)) return;
             Busy = true;
+            // The settings file and the backups folder are read in the background too: the folder can be on a
+            // network drive or a synced folder, slow to list, and this runs on the game's thread.
             Task.Run(async () =>
             {
                 var ok = true;
+                var looked = false;
                 string? failure = null;
                 try
                 {
+                    var settings = Load().Settings;
+                    if (!settings.Enabled || !PgBackups.Due(settings, PgBackups.List(settings.Folder), now)) return;
+                    looked = true;
                     // The app's task makes it, unless the task hasn't for a day past due (the PC asleep at that time,
                     // or the app removed but its task left behind).
                     if (await AppTaskInstalled() && !Overdue(PgBackups.List(settings.Folder), DateTime.Now)) return;
@@ -248,7 +252,8 @@ namespace XIVFleetCompanion
                 {
                     // A failure (the database PC asleep, the tools missing) is tried again after 30 minutes, then an hour,
                     // two, four at most, not every minute; and logged once until it changes.
-                    if (ok) { dailyFailures = 0; loggedDailyFailure = null; }
+                    // Nothing due: nothing to count.
+                    if (ok) { if (looked) { dailyFailures = 0; loggedDailyFailure = null; } }
                     else
                     {
                         dailyFailures++;

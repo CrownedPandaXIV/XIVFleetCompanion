@@ -50,6 +50,13 @@ public sealed class FleetTable<T>
     private readonly Func<T, string>? runKey;
     private bool resetSort;
     private bool sorted;
+    // The sort last drawn (column key and direction) and the table it was drawn in. A table of its own is drawn for
+    // each choice of columns, and ImGui keeps each one's sort apart, so a switch of table carries the sort over:
+    // otherwise a page that leaves a column out while unsorted (the Build Finder's Rank) could flip between a table
+    // with an old sort and one without, every frame.
+    private string? drawnTable;
+    private string? drawnSortKey;
+    private bool drawnAscending = true;
     private List<Line> lastLines = new();
     // The rows sorted by a clicked column, sorted again only when they or the sort change (SortCache).
     private readonly SortCache<T> sortCache = new();
@@ -325,9 +332,9 @@ public sealed class FleetTable<T>
         if (ExtrasFailed() is { } failed)
         {
             // Wrapped at a set width (the popup fits its contents, so it has no width of its own to wrap at).
-            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + 360 * ImGuiHelpers.GlobalScale);
-            using (ImRaii.PushColor(ImGuiCol.Text, Danger)) Ui.Text($"Could not load the added columns: {failed}");
-            ImGui.PopTextWrapPos();
+            using (ImRaii.TextWrapPos(ImGui.GetCursorPosX() + 360 * ImGuiHelpers.GlobalScale))
+            using (ImRaii.PushColor(ImGuiCol.Text, Danger))
+                Ui.Text($"Could not load the added columns: {failed}");
         }
         ImGui.Spacing();
         using (ImRaii.Disabled(!HasChoice))
@@ -433,9 +440,11 @@ public sealed class FleetTable<T>
         // The table's right edge (it takes the width left), for the note lines drawn across a row.
         var tableRight = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
         var lead = RowTools != null ? 1 : 0;
-        using var table = Ui.Table($"##{id}|{string.Join(",", shown.Select(c => c.Key))}|w2{(lead > 0 ? "|t" : "")}", shown.Count + lead,
+        var tableId = $"##{id}|{string.Join(",", shown.Select(c => c.Key))}|w2{(lead > 0 ? "|t" : "")}";
+        using var table = Ui.Table(tableId, shown.Count + lead,
             fitRows ? Flags & ~(ImGuiTableFlags.ScrollX | ImGuiTableFlags.ScrollY) : Flags);
         if (!table) return;
+        var live = TableCapture.Current == null;
         if (!fitRows) Ui.ScrollFreeze(1 + lead, 1);
         if (lead > 0) Ui.SetupColumn("##rowTools", ImGuiTableColumnFlags.NoSort | ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize | ImGuiTableColumnFlags.NoReorder | ImGuiTableColumnFlags.NoHide);
         foreach (var c in shown) Ui.SetupColumn(c.Label, c.SortKey == null ? ImGuiTableColumnFlags.NoSort : ImGuiTableColumnFlags.None);
@@ -443,6 +452,13 @@ public sealed class FleetTable<T>
         {
             for (var i = 0; i < shown.Count; i++) ImGuiP.TableSetColumnSortDirection(i + lead, ImGuiSortDirection.None, false);
             resetSort = false;
+        }
+        else if (live && drawnTable != null && drawnTable != tableId)
+        {
+            // Another table for these rows: sorted as the one before it (or not at all).
+            var at = drawnSortKey == null ? -1 : shown.FindIndex(c => c.Key == drawnSortKey && c.SortKey != null);
+            if (at >= 0) ImGuiP.TableSetColumnSortDirection(at + lead, drawnAscending ? ImGuiSortDirection.Ascending : ImGuiSortDirection.Descending, false);
+            else for (var i = 0; i < shown.Count; i++) ImGuiP.TableSetColumnSortDirection(i + lead, ImGuiSortDirection.None, false);
         }
         Ui.HeadersRow();
 
@@ -455,6 +471,12 @@ public sealed class FleetTable<T>
             ascending = specs.Specs.SortDirection != ImGuiSortDirection.Descending;
         }
         sorted = by?.SortKey != null;
+        if (live)
+        {
+            drawnTable = tableId;
+            drawnSortKey = sorted ? by!.Key : null;
+            drawnAscending = ascending;
+        }
 
         List<Line> lines;
         if (by?.SortKey != null)
@@ -596,14 +618,15 @@ public static class TableCells
         var room = ImGui.GetContentRegionAvail().X - gap;
         if (room > width) ImGui.SetCursorPosX(ImGui.GetCursorPosX() + room - width);
         // One item with its gap, so a hover asked for after it is the value's.
-        ImGui.BeginGroup();
-        if (color is Vector4 c)
+        using (ImRaii.Group())
         {
-            using (ImRaii.PushColor(ImGuiCol.Text, c)) Ui.Text(text);
+            if (color is Vector4 c)
+            {
+                using (ImRaii.PushColor(ImGuiCol.Text, c)) Ui.Text(text);
+            }
+            else Ui.Text(text);
+            KeepGap(gap);
         }
-        else Ui.Text(text);
-        KeepGap(gap);
-        ImGui.EndGroup();
     }
 
     /// <summary>After a right-aligned value: the gap kept as part of the cell, so a column fitted to its contents (a

@@ -44,7 +44,9 @@ public partial class MainWindow : Window, IDisposable
     private readonly FleetReader reader;
     private Tab shown = Tab.Summary;
     private string subsFilter = "";
-    private int themeColors; // how many colors the look pushed this frame (PreDraw), popped in PostDraw
+    // The look's colours and the frame border, pushed in PreDraw and popped in PostDraw.
+    private IDisposable? themeColors;
+    private IDisposable? frameBorder;
 
     // "###" keeps the window's ImGui ID fixed while the title shows the version.
     public MainWindow(Plugin plugin, string submarineImagePath)
@@ -69,7 +71,19 @@ public partial class MainWindow : Window, IDisposable
             fleet.SaveColumnsSoon(table, conn => FleetEdits.SaveColumnChoice(conn, table, shown, labels, known));
     }
 
-    public void Dispose() => settings.Dispose();
+    public void Dispose()
+    {
+        settings.Dispose();
+        // Work still running in the background (Route Finder, Compare Builds, Levelling Plan) stops, rather than
+        // carrying on after the plugin is gone.
+        foreach (var cancel in new[] { rfCancel, cmpCancel, lvCancel })
+        {
+            if (cancel == null) continue;
+            try { cancel.Cancel(); } catch (ObjectDisposedException) { }
+            cancel.Dispose();
+        }
+        rfCancel = cmpCancel = lvCancel = null;
+    }
 
     /// <summary>Opens the window at a page.</summary>
     public void OpenAt(Tab tab)
@@ -101,7 +115,7 @@ public partial class MainWindow : Window, IDisposable
     {
         themeColors = Theme.Push(plugin.Configuration.Theme);
         // A thin edge round boxes, buttons and checkboxes, as the app's: an empty checkbox stays visible on any row.
-        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+        frameBorder = ImRaii.PushStyle(ImGuiStyleVar.FrameBorderSize, 1f);
         // Headings and box titles in the look's colours (they're drawn by static helpers).
         var palette = Palette;
         headingColor = palette.Heading;
@@ -115,9 +129,11 @@ public partial class MainWindow : Window, IDisposable
     private static Vector4 softColor = new(0.62f, 0.64f, 0.68f, 1f);
     public override void PostDraw()
     {
-        Theme.Pop(themeColors);
-        themeColors = 0;
-        ImGui.PopStyleVar();
+        // Popped in the order pushed, the last first.
+        frameBorder?.Dispose();
+        frameBorder = null;
+        themeColors?.Dispose();
+        themeColors = null;
     }
 
     private StatusColors Palette => Theme.Status(plugin.Configuration.Theme, plugin.Configuration.ColourBlindStatus);
@@ -618,14 +634,15 @@ public partial class MainWindow : Window, IDisposable
     // A field with its label above it in the soft colour, as the app's labelled fields; put SameLine between groups.
     private static void LabelAbove(string label, System.Action field)
     {
-        ImGui.BeginGroup();
-        // Drawn, with room kept for it, rather than as text: text placed beside a field drops a few pixels to line up with
-        // the field's text, which put every label (and its field) after the first a little lower than the first.
-        var size = ImGui.CalcTextSize(label);
-        ImGui.GetWindowDrawList().AddText(ImGui.GetCursorScreenPos(), ImGui.GetColorU32(softColor), label);
-        ImGui.Dummy(size);
-        field();
-        ImGui.EndGroup();
+        using (ImRaii.Group())
+        {
+            // Drawn, with room kept for it, rather than as text: text placed beside a field drops a few pixels to line up with
+            // the field's text, which put every label (and its field) after the first a little lower than the first.
+            var size = ImGui.CalcTextSize(label);
+            ImGui.GetWindowDrawList().AddText(ImGui.GetCursorScreenPos(), ImGui.GetColorU32(softColor), label);
+            ImGui.Dummy(size);
+            field();
+        }
     }
 
     // A heading as Heading's, with a small dim note after it on the same line, sitting on the heading's baseline (the
@@ -1288,7 +1305,7 @@ public partial class MainWindow : Window, IDisposable
                                                     (r.Character, What: "repair kits", Days: r.RepairKitsPerDay != null ? r.RepairKitsDaysLeft : null) })
             .Where(x => x.Days != null).OrderBy(x => x.Days).FirstOrDefault();
         var buyNote = new List<(string, Vector4?)>();
-        if (credits is { RepairKitCost: > 0 }) buyNote.AddRange(new[] { T("Repair kits ≈ "), T($"{Number((long)Math.Round(kits * credits.RepairKitCost))} gil", Palette.Gil), T(". ") });
+        if (credits is { RepairKitCost: > 0 }) buyNote.AddRange(new[] { T("Repair kits ~ "), T($"{Number((long)Math.Round(kits * credits.RepairKitCost))} gil", Palette.Gil), T(". ") });
         buyNote.Add(T($"FC chests hold {Number(chest)} ceruleum."));
         SummaryCards("##suppliesCards",
             ("Fleet use per day", new[] { T($"{PerDay(rows.Sum(r => r.CeruleumPerDay ?? 0))} ceruleum · {PerDay(rows.Sum(r => r.RepairKitsPerDay ?? 0))} repair kits") }, null),

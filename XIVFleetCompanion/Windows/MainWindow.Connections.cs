@@ -1,3 +1,4 @@
+using Dalamud.Interface.Utility.Raii;
 using Dalamud.Bindings.ImGui;
 using System;
 using System.Globalization;
@@ -55,7 +56,8 @@ public partial class MainWindow
             var line = $"{c.InUse} of {c.Limit} in use ({parts})" +
                        (c.Warn ? ". Nearly full: close what you aren't using, or restart the app on a PC holding many." : ".");
             if (c.Warn) Colored(Amber, line); else Ui.Text(line);
-            if (ImGui.BeginTable("##connectionsByPc", 5, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg))
+            using (var table = ImRaii.Table("##connectionsByPc", 5, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg))
+            if (table)
             {
                 foreach (var h in new[] { "PC", "App", "Plugins", "Other", "Total" }) Ui.SetupColumn(h);
                 Ui.HeadersRow();
@@ -69,7 +71,6 @@ public partial class MainWindow
                         Ui.Text(n.ToString(CultureInfo.CurrentCulture));
                     }
                 }
-                ImGui.EndTable();
             }
         }
         using (Dalamud.Interface.Utility.Raii.ImRaii.Disabled(connectionsReading))

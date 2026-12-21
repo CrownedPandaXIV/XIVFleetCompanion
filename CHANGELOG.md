@@ -3,6 +3,42 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.35 - 2026-12-21
+
+### Fixed
+- **Database connections closed on unload:** when the plugin updates, reloads or the game closes, the connections it
+  kept open for reuse are closed at once, rather than sitting on the database server (counting towards its connection
+  limit) until they time out.
+- **Background work stops on unload:** Route Finder, Compare Builds and Levelling Plan work still running is
+  cancelled, rather than carrying on after the plugin is gone.
+- **No folder check on the game's thread:** with shared backups on, the once-a-minute look at whether a backup is
+  due (its settings file and the backups folder) runs in the background, so a slow network or synced folder can't
+  make the game hitch.
+
+## 2.7.34 - 2026-12-21
+
+### Changed
+- **Steadier drawing:** every ImGui group, table, drag and drop, wrap width, colour and style the window opens is
+  closed by an ImRaii scope, so an error partway through a page can't leave ImGui's stack unbalanced. Nothing looks
+  or works differently.
+
+## 2.7.33 - 2026-12-19
+
+### Fixed
+- **Build Finder no longer flickers:** with Sort by "Lowest rank", a table once sorted by a column (Voyage, say) could
+  flip between its rank groups and the sorted list every frame. A table keeps its sort when its columns change, so it
+  stays sorted (Reset Sorting brings the rank groups back). Route Finder's Item column is kept steady the same way.
+
+## 2.7.32 - 2026-12-19
+
+### Fixed
+- **Minus signs show as minus signs:** the game's font has no minus sign, so a loss on the Income page ("-1,234") and
+  the salvage less repairs line showed "=". They are hyphens now; the worked-out rank-up times on Subs
+  and the repair kit estimate on Supplies use "~" in place of "≈", which the font also lacks.
+- **Income, Subs:** Group by account, Columns and Export sit above the cards, as the app's. A character whose subs are
+  all on routes Fight Club doesn't list shows "— *" under Expected with the same hover, and the repair kit price in
+  the note is in gold.
+
 ## 2.7.31 - 2026-12-16
 
 ### Fixed

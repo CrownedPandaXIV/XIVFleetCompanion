@@ -3,6 +3,8 @@ using Dalamud.Interface.Utility.Raii;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace XIVFleetCompanion.Windows;
@@ -113,6 +115,25 @@ public partial class MainWindow
     {
         using (ImRaii.PushColor(ImGuiCol.Text, Dim))
             Ui.Wrapped(text);
+    }
+
+    // A note made of coloured runs (null: the softer colour), wrapped word by word to the window.
+    private void WrappedRuns(IEnumerable<(string Text, Vector4? Color)> runs)
+    {
+        var right = ImGui.GetContentRegionAvail().X + ImGui.GetCursorPosX();
+        var first = true;
+        foreach (var (text, color) in runs)
+            foreach (var word in Regex.Split(text, @"(?<= )"))
+            {
+                if (word.Length == 0) continue;
+                if (!first)
+                {
+                    ImGui.SameLine(0, 0);
+                    if (ImGui.GetCursorPosX() + ImGui.CalcTextSize(word.TrimEnd()).X > right) ImGui.NewLine();
+                }
+                Colored(color ?? Dim, word);
+                first = false;
+            }
     }
 
     // ---- Cells ----

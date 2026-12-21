@@ -107,7 +107,7 @@ public partial class MainWindow
             Hover(r.Method == "measured" ? "No experience gained over the last week." : "No route or game data to work it out from.");
             return;
         }
-        var text = (r.Method == "calculated" ? "≈ " : "") + TimeUntil(when, NowMs);
+        var text = (r.Method == "calculated" ? "~ " : "") + TimeUntil(when, NowMs);
         if (color is Vector4 c) Colored(c, text); else Ui.Text(text);
         Hover($"{label} about {LocalDate(when)}{(voyages is int n ? $" ({n} voyage{(n == 1 ? "" : "s")})" : "")}. {RankUpBasis(r)}");
     }
@@ -205,7 +205,7 @@ public partial class MainWindow
         new("targetGil", "Target gil/day", s => GilDayCell(s.TargetGilDay, NoTargetGil), s => s.TargetGilDay ?? double.MinValue, s => s.TargetGilDay == null),
         new("gain", "Gil/day gain", s =>
         {
-            if (s.Gain is double g) TableCells.Right((g > 0 ? "+" : g < 0 ? "−" : "") + Gil(Math.Abs(g)), g > 0 ? Green : g < 0 ? Red : Palette.Gil);
+            if (s.Gain is double g) TableCells.Right((g > 0 ? "+" : g < 0 ? "-" : "") + Gil(Math.Abs(g)), g > 0 ? Green : g < 0 ? Red : Palette.Gil);
             else { Colored(Dim, "—"); Hover("Its current route isn't in Fight Club, so the gain can't be worked out: it should still switch."); }
         }, s => s.Gain ?? double.MinValue, s => s.Gain == null),
         new("planner", "Voyage Planner", s => { if (Ui.LinkButton($"Open in Voyage Planner##planner{s.Cid}{s.SubName}")) OpenInPlanner(s.Cid, s.SubName); Hover("Open this sub's build and route in Sub Calculator → Voyage Planner."); }, New: true),
