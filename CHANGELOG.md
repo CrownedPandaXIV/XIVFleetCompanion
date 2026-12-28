@@ -3,6 +3,14 @@
 All notable changes to the plugin are recorded here. Versions follow
 [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## 2.7.36 - 2026-12-28
+
+### Changed
+- **Subs, "On a Fight Club route":** the line above the table counts the subs on a route Fight Club lists, at a rank
+  it lists it for (those with a Current gil/day), whether or not Fight Club builds is ticked. It replaces the count
+  of ticked subs, so the tick is only for parts again: a sub kept on an older Fight Club route with the tick off still
+  counts.
+
 ## 2.7.35 - 2026-12-21
 
 ### Fixed
