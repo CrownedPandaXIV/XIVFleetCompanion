@@ -1231,10 +1231,10 @@ public partial class MainWindow : Window, IDisposable
         var subs = reader.Subs.Data;
         if (subs == null) return;
         if (subs.Count == 0) { Ui.Text("No built submarines found."); return; }
-        // How many subs follow Fight Club's builds (the Fight Club builds column), as the app's Subs page: all of them,
-        // whatever the filter shows.
-        Colored(Dim, $"Fight Club builds: {subs.Count(x => CraftOf(x.Cid, x.SubName)):N0} of {subs.Count:N0} subs");
-        Hover("Subs with Fight Club builds ticked: from rank 85 they follow Fight Club's best build after repair kits.");
+        // How many subs are on a route Fight Club lists, at a rank it lists it for (those with a Current gil/day),
+        // ticked or not, as the app's Subs page: all of them, whatever the filter shows. The tick is only for parts.
+        Colored(Dim, $"On a Fight Club route: {subs.Count(x => RouteOf(x.Cid, x.SubName)?.CurrentGilDay != null):N0} of {subs.Count:N0} subs");
+        Hover("Subs whose current route is one Fight Club lists, at a rank it lists it for (those with a Current gil/day), whether or not Fight Club builds is ticked. The tick only decides the parts: from rank 85 a ticked sub follows Fight Club's best build.");
         // In the app's order: account, the Roster's character order, then slot.
         var shownSubs = subs.Where(x => Matches(subsFilter, x.Character, x.SubName, x.Account, x.Build)).ToList();
         if (shownSubs.Count == 0) { Ui.Text("Nothing matches."); return; }
